@@ -7,8 +7,8 @@ struct StatusView: View {
 
     var body: some View {
         Form {
-            Section("Auto-reply (pipeline)") {
-                Toggle("Ativar auto-reply global", isOn: Binding(
+            Section("Respostas automáticas") {
+                Toggle("Ativar respostas automáticas", isOn: Binding(
                     get: { store.autoReplyEnabled },
                     set: { newValue in
                         Task { await bridge.setGlobalAutoReplyEnabled(newValue) }
@@ -34,7 +34,7 @@ struct StatusView: View {
                         .foregroundStyle(.red)
                         .font(.caption)
                 }
-                Text("Só responde em chats com toggle ligado · respostas em português.")
+                Text("O ZapIA responde em português nas conversas ativadas em Chats.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -100,7 +100,7 @@ struct StatusView: View {
                         Task { await bridge.refreshModelStatus() }
                     }
                     .disabled(!bridge.isConnected)
-                    Button("Reload pesos") {
+                    Button("Recarregar modelo") {
                         Task { await bridge.reloadModel() }
                     }
                     .disabled(!bridge.isConnected)
@@ -161,9 +161,9 @@ struct StatusView: View {
                 }
             }
 
-            Section("Atividade do pipeline") {
+            Section("Atividade das respostas") {
                 if store.pipelineActivities.isEmpty {
-                    Text("Nenhuma ainda. Ative o kill switch, selecione chats e receba mensagens.")
+                    Text("As novas mensagens e as respostas do ZapIA aparecem aqui.")
                         .foregroundStyle(.secondary)
                 } else {
                     ForEach(store.pipelineActivities.prefix(12)) { act in
@@ -186,7 +186,7 @@ struct StatusView: View {
                 }
             }
 
-            Section("Mensagens recentes (inbound)") {
+            Section("Mensagens recebidas recentemente") {
                 if store.recentInbound.isEmpty {
                     Text("Nenhuma ainda.")
                         .foregroundStyle(.secondary)

@@ -7,25 +7,29 @@
 
 import makeWASocket, {
   DisconnectReason,
+  downloadMediaMessage,
   fetchLatestBaileysVersion,
   makeCacheableSignalKeyStore,
+  normalizeMessageContent,
   useMultiFileAuthState,
   type WASocket,
   type WAMessage,
   type Contact,
+  type AnyMessageContent,
 } from "@whiskeysockets/baileys";
 import pino from "pino";
 import { EventEmitter } from "node:events";
 import fs from "node:fs";
 import path from "node:path";
 import type { Chat, InboundMessage, SessionMe, SessionStatus } from "../protocol/types.js";
+import { maxReferenceBytes, type DownloadImage } from "../images/comfyImageEngine.js";
 
 const log = pino({ level: process.env.ZAPIA_LOG_LEVEL ?? "info" });
 
 export type WhatsAppSessionEvents = {
   status: [SessionStatus];
   qr: [string | null];
-  inbound: [InboundMessage];
+  inbound: [InboundMessage, DownloadImage?];
   chats: [Chat[]];
 };
 
@@ -112,12 +116,20 @@ export class WhatsAppSession extends EventEmitter {
   }
 
   async sendText(chatId: string, text: string): Promise<{ messageId: string }> {
+    return this.sendContent(chatId, { text });
+  }
+
+  async sendImage(chatId: string, image: Buffer): Promise<{ messageId: string }> {
+    return this.sendContent(chatId, { image, mimetype: "image/png" });
+  }
+
+  private async sendContent(chatId: string, content: AnyMessageContent): Promise<{ messageId: string }> {
     if (!this.sock || this.status.state !== "connected") {
       const err = new Error("WhatsApp not connected") as Error & { code: number };
       err.code = -32010;
       throw err;
     }
-    const result = await this.sock.sendMessage(chatId, { text });
+    const result = await this.sock.sendMessage(chatId, content);
     const messageId = result?.key?.id ?? `local-${Date.now()}`;
     return { messageId };
   }
@@ -452,7 +464,48 @@ export class WhatsAppSession extends EventEmitter {
       timestamp,
     };
     // Cache history for the UI, but never automate historical sync/backlog.
-    if (live && this.readyAt > 0 && timestamp >= this.readyAt - 1000) this.emit("inbound", inbound);
+    if (live && this.readyAt > 0 && timestamp >= this.readyAt - 1000) {
+      this.emit("inbound", inbound, fromMe ? undefined : this.imageDownload(msg));
+    }
+  }
+
+  private imageDownload(msg: WAMessage): DownloadImage | undefined {
+    const content = normalizeMessageContent(msg.message);
+    const quote = content?.extendedTextMessage?.contextInfo;
+    const quoted = normalizeMessageContent(quote?.quotedMessage);
+    const image = content?.imageMessage ?? quoted?.imageMessage;
+    if (!image) return;
+
+    const sock = this.sock;
+    const source: WAMessage = content?.imageMessage ? msg : {
+      key: {
+        remoteJid: msg.key.remoteJid,
+        id: quote?.stanzaId,
+        participant: msg.key.remoteJid?.endsWith("@g.us") ? quote?.participant : undefined,
+        fromMe: Boolean(quote?.participant && sock?.user?.id &&
+          quote.participant.split(/[:@]/)[0] === sock.user.id.split(/[:@]/)[0]),
+      },
+      message: quoted,
+    };
+    return async () => {
+      const mimeType = image.mimetype ?? "image/jpeg";
+      if (Number(image.fileLength) > maxReferenceBytes) return { bytes: Buffer.alloc(0), mimeType };
+      const stream = await downloadMediaMessage(source, "stream", {
+        options: { signal: AbortSignal.timeout(30_000) },
+      }, sock && source.key.id ? {
+        logger: log,
+        reuploadRequest: sock.updateMediaMessage,
+      } : undefined);
+      const chunks: Buffer[] = [];
+      let size = 0;
+      for await (const chunk of stream) {
+        const bytes = Buffer.from(chunk);
+        size += bytes.length;
+        if (size > maxReferenceBytes) return { bytes: Buffer.alloc(0), mimeType };
+        chunks.push(bytes);
+      }
+      return { bytes: Buffer.concat(chunks, size), mimeType };
+    };
   }
 }
 
@@ -468,7 +521,7 @@ function wipeAuthDir(authDir: string): void {
 }
 
 function extractText(msg: WAMessage): string | null {
-  const m = msg.message;
+  const m = normalizeMessageContent(msg.message);
   if (!m) return null;
   if (m.conversation) return m.conversation;
   if (m.extendedTextMessage?.text) return m.extendedTextMessage.text;

@@ -16,6 +16,7 @@ import type {
   PipelineStatus,
 } from "../protocol/types.js";
 import { MessageStore } from "./messageStore.js";
+import { imageRequest, type ComfyImageEngine, type DownloadImage } from "../images/comfyImageEngine.js";
 import {
   defaultSystemPrompt,
   turnsFromStored,
@@ -23,6 +24,7 @@ import {
 } from "./replyEngine.js";
 
 export type SendTextFn = (chatId: string, text: string) => Promise<{ messageId: string }>;
+type PendingMessage = InboundMessage & { downloadImage?: DownloadImage };
 
 export type PipelineDeps = {
   routeReply?: (msg: InboundMessage) => string | null | undefined;
@@ -30,6 +32,10 @@ export type PipelineDeps = {
   store: MessageStore;
   engine: ReplyEngine;
   sendText: SendTextFn;
+  images?: {
+    engine: Pick<ComfyImageEngine, "reply">;
+    send: (chatId: string, image: Buffer) => Promise<{ messageId: string }>;
+  };
   /** Returns whether chatId is in the selected auto-reply set. */
   isSelected: (chatId: string) => boolean;
   selectedCount: () => number;
@@ -53,6 +59,7 @@ export class MessagePipeline extends EventEmitter {
   private store: MessageStore;
   private engine: ReplyEngine;
   private sendText: SendTextFn;
+  private images?: PipelineDeps["images"];
   private isSelected: (chatId: string) => boolean;
   private selectedCountFn: () => number;
   private isGroupFn?: (chatId: string) => boolean;
@@ -70,7 +77,7 @@ export class MessagePipeline extends EventEmitter {
   private lastActivityAt: number | null = null;
   private activity: PipelineActivity[] = [];
   private debounceTimers = new Map<string, ReturnType<typeof setTimeout>>();
-  private pendingLatest = new Map<string, InboundMessage>();
+  private pendingLatest = new Map<string, PendingMessage>();
   private lastSentAt = new Map<string, number>();
   private sendingChats = new Set<string>();
   private generation = 0;
@@ -84,6 +91,7 @@ export class MessagePipeline extends EventEmitter {
     this.store = deps.store;
     this.engine = deps.engine;
     this.sendText = deps.sendText;
+    this.images = deps.images;
     this.isSelected = deps.isSelected;
     this.selectedCountFn = deps.selectedCount;
     this.isGroupFn = deps.isGroup;
@@ -173,7 +181,7 @@ export class MessagePipeline extends EventEmitter {
    * Handle an inbound WhatsApp text message (or simulated).
    * Always persists + emits activity; may schedule an auto-reply.
    */
-  handleInbound(msg: InboundMessage, meta?: { isGroup?: boolean }): void {
+  handleInbound(msg: InboundMessage, meta?: { isGroup?: boolean; downloadImage?: DownloadImage }): void {
     // WhatsApp can replay messages after reconnect; persisted IDs survive bridge restarts.
     if (this.store.has(msg.chatId, msg.messageId)) return;
     this.store.upsert({
@@ -238,7 +246,7 @@ export class MessagePipeline extends EventEmitter {
       return;
     }
 
-    this.scheduleReply(msg);
+    this.scheduleReply({ ...msg, downloadImage: meta?.downloadImage });
   }
 
   cancelPending(): void { this.clearDebounces(); }
@@ -263,7 +271,7 @@ export class MessagePipeline extends EventEmitter {
     });
   }
 
-  private scheduleReply(msg: InboundMessage): void {
+  private scheduleReply(msg: PendingMessage): void {
     // Invalidate the previous turn immediately, including while this one debounces.
     this.chatGenerations.set(msg.chatId, ++this.generation);
     this.pendingLatest.set(msg.chatId, msg);
@@ -306,7 +314,7 @@ export class MessagePipeline extends EventEmitter {
     this.debounceTimers.set(msg.chatId, timer);
   }
 
-  private async runReply(msg: InboundMessage): Promise<void> {
+  private async runReply(msg: PendingMessage): Promise<void> {
     if (!this.enabled) {
       this.pushActivity({
         kind: "skipped_disabled",
@@ -338,22 +346,25 @@ export class MessagePipeline extends EventEmitter {
     }
 
     const gen = this.chatGenerations.get(msg.chatId);
+    const isCurrent = () => gen === this.chatGenerations.get(msg.chatId) &&
+      this.enabled && this.isSelected(msg.chatId) &&
+      (this.allowGroups || !(this.isGroupFn?.(msg.chatId) ?? msg.chatId.endsWith("@g.us")));
     const job = Symbol(msg.chatId);
     this.activeReplies.set(job, "generating");
     try {
       this.setPhase("generating");
       this.emitStatus();
 
-      const recent = this.store.recent(msg.chatId, this.contextSize);
-      const contextString = this.store.buildContextString(msg.chatId, this.contextSize);
       const routed = this.routeReply?.(msg);
       if (routed === null) return;
-      const reply = (routed ??
+      const request = this.images && routed === undefined ? imageRequest(msg.text, Boolean(msg.downloadImage)) : undefined;
+      const media = request && this.images ? await this.images.engine.reply(request, isCurrent, msg.downloadImage) : undefined;
+      const reply = (media ? ("image" in media ? media.description : media.text) : routed ??
         await this.engine.generate({
           chatId: msg.chatId,
           systemPrompt: this.systemPrompt,
-          turns: turnsFromStored(recent),
-          contextString,
+          turns: turnsFromStored(this.store.recent(msg.chatId, this.contextSize)),
+          contextString: this.store.buildContextString(msg.chatId, this.contextSize),
           latestUserText: msg.text,
         })
       ).trim();
@@ -369,21 +380,16 @@ export class MessagePipeline extends EventEmitter {
         messageId: msg.messageId,
       });
 
-      if (gen !== this.chatGenerations.get(msg.chatId)) {
-        // Newer inbound superseded this turn before send.
-        return;
-      }
-
-      // Selection and the kill switch can change while inference is running.
-      if (!this.enabled || !this.isSelected(msg.chatId)) return;
-      if (!this.allowGroups && (this.isGroupFn?.(msg.chatId) ?? msg.chatId.endsWith("@g.us"))) return;
+      if (!isCurrent()) return;
 
       this.activeReplies.set(job, "sending");
       this.sendingChats.add(msg.chatId);
       this.setPhase("sending");
       this.emitStatus();
 
-      const { messageId } = await this.sendText(msg.chatId, reply);
+      const { messageId } = media && "image" in media && this.images
+        ? await this.images.send(msg.chatId, media.image)
+        : await this.sendText(msg.chatId, reply);
       this.recordOutbound(msg.chatId, messageId, reply);
       this.lastSentAt.set(msg.chatId, Date.now());
       this.lastError = null;

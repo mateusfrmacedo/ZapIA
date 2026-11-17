@@ -6,16 +6,20 @@ struct ChatListView: View {
     @State private var filterGroups = true
     @State private var query = ""
 
+    private var searchTerm: String {
+        query.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     private var visibleChats: [ChatSummary] {
-        bridge.chats.filter { chat in
+        let term = searchTerm
+        return bridge.chats.filter { chat in
             if filterGroups && chat.isGroup { return false }
-            if query.isEmpty { return true }
-            let q = query.lowercased()
-            return chat.name.lowercased().contains(q) || chat.id.lowercased().contains(q)
+            return term.isEmpty || chat.name.localizedStandardContains(term) || chat.id.localizedStandardContains(term)
         }
     }
 
     var body: some View {
+        let chats = visibleChats
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text("Chats")
@@ -33,45 +37,61 @@ struct ChatListView: View {
             .padding([.horizontal, .top], 28)
             .padding(.bottom, 12)
 
-            Text("Ative auto-reply só nas conversas desejadas. Também é preciso ligar o kill switch global em Status/Ajustes.")
+            Text("Escolha as conversas que podem receber respostas automáticas. O controle geral fica em Status.")
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 28)
                 .padding(.bottom, 8)
 
-            TextField("Filtrar por nome ou JID", text: $query)
+            TextField("Buscar por nome ou número", text: $query)
                 .textFieldStyle(.roundedBorder)
                 .padding(.horizontal, 28)
                 .padding(.bottom, 16)
 
             if !bridge.isConnected {
                 ContentUnavailableView(
-                    "Bridge offline",
+                    "ZapIA desconectado",
                     systemImage: "antenna.radiowaves.left.and.right",
-                    description: Text("Conecte o bridge na tela Status (WhatsApp real) e pareie o QR.")
+                    description: Text("Abra Status para conectar o ZapIA.")
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if bridge.sessionStatus.state != .connected && bridge.chats.isEmpty {
                 ContentUnavailableView(
-                    "Aguardando sessão",
+                    "WhatsApp desconectado",
                     systemImage: "qrcode",
-                    description: Text("Estado: \(bridge.sessionStatus.state.label). Escaneie o QR em Parear.")
+                    description: Text("Abra Parear e escaneie o código QR com o WhatsApp.")
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if visibleChats.isEmpty {
+            } else if bridge.chats.isEmpty {
                 ContentUnavailableView(
-                    "Nenhum chat",
+                    "Nenhuma conversa ainda",
                     systemImage: "bubble.left",
-                    description: Text("A lista preenche após o connect (eventos Baileys). Toque em Atualizar ou envie/receba uma mensagem.")
+                    description: Text("Clique em Atualizar ou envie uma mensagem pelo WhatsApp.")
                 )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if chats.isEmpty {
+                ContentUnavailableView {
+                    Label("Nenhuma conversa encontrada", systemImage: "magnifyingglass")
+                } description: {
+                    Text("Ajuste a busca ou exiba os grupos.")
+                } actions: {
+                    if !searchTerm.isEmpty {
+                        Button("Limpar busca") { query = "" }
+                    }
+                    if filterGroups {
+                        Button("Exibir grupos") { filterGroups = false }
+                    }
+                }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 List {
-                    ForEach(visibleChats) { chat in
+                    ForEach(chats) { chat in
                         HStack(alignment: .center, spacing: 12) {
                             VStack(alignment: .leading, spacing: 4) {
                                 HStack {
                                     Text(chat.name)
                                         .font(.headline)
+                                        .lineLimit(1)
+                                        .help(chat.name)
                                     if chat.isGroup {
                                         Text("grupo")
                                             .font(.caption2)
@@ -94,7 +114,7 @@ struct ChatListView: View {
                             }
                             Spacer()
                             Toggle(
-                                "Auto-reply",
+                                "Respostas automáticas para \(chat.name)",
                                 isOn: Binding(
                                     get: { store.isAutoReplyEnabled(for: chat.id) },
                                     set: { newValue in
@@ -104,7 +124,7 @@ struct ChatListView: View {
                             )
                             .labelsHidden()
                             .toggleStyle(.switch)
-                            .help("Ativar auto-reply neste chat")
+                            .help("Respostas automáticas nesta conversa")
                         }
                         .padding(.vertical, 4)
                     }

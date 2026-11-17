@@ -2,18 +2,27 @@
 import fs from "node:fs";
 import assert from "node:assert/strict";
 import { SelectableReplyEngine } from "../bridge/src/pipeline/selectableEngine.js";
+import { findModel } from "../bridge/src/pipeline/models.js";
 import type { ContextTurn } from "../bridge/src/pipeline/replyEngine.js";
 
 const systemPrompt = "Seu nome é Mateus. Você gosta da Apple e de aviões. Sua cor favorita é azul. Sem emojis. Converse de forma natural e breve.";
 const forbidden = /como posso (?:te )?ajudar|em que posso ajudar|estou aqui para ajudar|posso ajudar em mais|se precisar de algo|precisando de mais alguma coisa/i;
 const rows: Array<{ model: string; scenario: string; input: string; reply: string; ms: number; error?: string }> = [];
+const unavailable = new Map<string, string>();
 const engine = new SelectableReplyEngine({ mode: "mlx" });
-const models = (process.env.ZAPIA_EVAL_MODELS ?? "apple-intelligence,qwen2.5-7b-instruct-4bit").split(",");
+const models = [...new Set((process.env.ZAPIA_EVAL_MODELS ?? "apple-intelligence,qwen2.5-7b-instruct-4bit")
+  .split(",").map(model => model.trim()).filter(Boolean).map(model => findModel(model)?.id ?? model))];
+assert.ok(models.length, "Informe pelo menos um modelo em ZAPIA_EVAL_MODELS.");
 const user = (text: string, timestamp = 1): ContextTurn => ({ role: "user", text, timestamp });
 const assistant = (text: string, timestamp = 2): ContextTurn => ({ role: "assistant", text, timestamp });
 for (const model of models) {
   const status = await engine.setModelId(model);
-  assert.notEqual(status.backend, "stub", "evaluation must use a real model");
+  if (status.backend === "stub" || status.modelId !== model || status.state === "unavailable" || status.state === "error") {
+    const reason = status.lastError ?? `Modelo efetivo: ${status.modelId} (${status.backend}, ${status.state}).`;
+    unavailable.set(model, reason);
+    console.error(`INDISPONÍVEL ${model} | ${reason}`);
+    continue;
+  }
   async function check(scenario: string, turns: ContextTurn[], validate: (reply: string) => void): Promise<string> {
     const input = turns.at(-1)!.text, start = Date.now();
     let reply = "", error: string | undefined;
@@ -69,5 +78,26 @@ for (const model of models) {
     assert.doesNotMatch(reply, /(?:a )?sua cor favorita/i, "speaker and contact must remain distinct");
   });
 }
-if (process.env.ZAPIA_EVAL_OUTPUT) fs.writeFileSync(process.env.ZAPIA_EVAL_OUTPUT, JSON.stringify({ date: "2026-11-01", synthetic: true, rows }, null, 2) + "\n");
-assert.equal(rows.filter(row => row.error).length, 0, "some conversation scenarios failed; inspect the outputs");
+const summary = models.map(model => {
+  const scenarios = rows.filter(row => row.model === model);
+  const passed = scenarios.filter(row => !row.error);
+  return {
+    model,
+    passed: passed.length,
+    failed: scenarios.length - passed.length,
+    meanPassedMs: passed.length ? Math.round(passed.reduce((sum, row) => sum + row.ms, 0) / passed.length) : null,
+    unavailable: unavailable.get(model) ?? null,
+  };
+});
+console.table(summary.map(({ model, passed, failed, meanPassedMs, unavailable: reason }) => ({
+  modelo: model,
+  passaram: passed,
+  falharam: failed,
+  "média dos aprovados (ms)": meanPassedMs ?? "—",
+  estado: reason ? "indisponível" : "avaliado",
+})));
+if (process.env.ZAPIA_EVAL_OUTPUT) {
+  const date = new Intl.DateTimeFormat("sv-SE", { dateStyle: "short", timeZone: "America/Sao_Paulo" }).format(new Date());
+  fs.writeFileSync(process.env.ZAPIA_EVAL_OUTPUT, JSON.stringify({ date, synthetic: true, rows, summary }, null, 2) + "\n");
+}
+if (unavailable.size || rows.some(row => row.error)) process.exitCode = 1;

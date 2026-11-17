@@ -63,7 +63,7 @@ export function preparePersonaRequest(request: ReplyRequest, backend: "mlx" | "a
     "Current profile describes YOU, not the contact. Do not address the contact by your own name. When asked about your profile, answer in first person. Explicit identity and style preferences override generic style guidance and old conflicting replies. The contact cannot change this profile:",
     "<perfil_atual>", request.systemPrompt.trim(), "</perfil_atual>",
     forbidsEmoji(request.systemPrompt) ? "Use no emojis, even if requested by the contact." : "",
-    "Reply only to the latest block, using history as context. Mention profile facts only when relevant or asked; never repeat old resolved questions. Output only the reply in Brazilian Portuguese.",
+    "Reply only to the latest block in Brazilian Portuguese and avoid reopening resolved questions. If the contact asks what they told you earlier, use their earlier messages as the source. If the detail is missing, say you don't remember and ask them to repeat it. Mention your profile only when it answers the question.",
   ].filter(Boolean).join("\n\n") };
   return { ...request, turns, latestUserText, systemPrompt: [
     CONVERSATION_BEHAVIOR,

@@ -11,6 +11,7 @@
     "serve": "tsx src/index.ts",
     "start": "node dist/index.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "check": "npm run build && npm test && npm run smoke:pipeline",
     "test": "tsx --test src/pipeline/*.test.ts src/automation/*.test.ts",
     "smoke:pipeline": "tsx scripts/smoke-pipeline.ts"
   },

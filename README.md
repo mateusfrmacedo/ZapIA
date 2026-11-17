@@ -108,6 +108,52 @@ open ZapIA/ZapIA.xcodeproj
 
 Não precisa abrir outro Terminal para o bridge. Se o bridge já estiver rodando (`npm run serve`), o app só conecta no socket.
 
+## Criar e editar imagens pelo WhatsApp
+
+O bridge pode usar o **Qwen-Image-2.1-Uncensored-Omni-Quantized Q4_K_M**
+por meio do ComfyUI local. A ficha do checkpoint limita seu uso a pesquisa e
+avaliação não comerciais. [Ficha e licença do modelo](https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-Quantized#source-and-license)
+
+1. Instale o [ComfyUI para Apple Silicon](https://github.com/Comfy-Org/ComfyUI#apple-mac-silicon).
+   Use a versão 0.39.0 ou compatível com os nós `TextEncodeQwenImage21` e `QwenImage21Cache`.
+2. Instale em `custom_nodes/` o [ComfyUI-GGUF de leejet](https://github.com/leejet/ComfyUI-GGUF/tree/ff8d48666758866bcc9e93b22e1e07cb636e084f),
+   que reconhece a arquitetura GGUF `qwen_image21`. Instale os requisitos do nó
+   no mesmo ambiente Python do ComfyUI.
+3. Baixe os três arquivos abaixo para a pasta do ComfyUI. Ao todo, os pesos
+   somam cerca de 14,5 GB em disco.
+
+   | Arquivo | Pasta no ComfyUI |
+   | --- | --- |
+   | [`qwen-image-2.1-step90000-Q4_K_M.gguf`](https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-Quantized/blob/main/qwen-image-2.1-step90000-Q4_K_M.gguf) | `models/diffusion_models/` |
+   | [`qwen3vl_8b_int8_convrot.safetensors`](https://huggingface.co/Comfy-Org/Qwen-Image-2.1/blob/aacf31a6d48e707f352ecba714cee0680da3479b/text_encoders/qwen3vl_8b_int8_convrot.safetensors) | `models/text_encoders/` |
+   | [`qwen_image_2.1_vae_bf16.safetensors`](https://huggingface.co/Comfy-Org/Qwen-Image-2.1/blob/aacf31a6d48e707f352ecba714cee0680da3479b/vae/qwen_image_2.1_vae_bf16.safetensors) | `models/vae/` |
+
+4. Inicie o ComfyUI em `127.0.0.1`. Feche a instância anterior do ZapIA e inicie
+   a versão do checkout com a porta que o ComfyUI estiver usando:
+
+   ```bash
+   ZAPIA_COMFYUI_PORT=8188 ./scripts/run-mac.sh
+   ```
+
+5. No ZapIA, habilite o auto-reply global e selecione a conversa em **Chats**.
+   No modo **Inteligência artificial**, peça a imagem a partir do outro número
+   dessa conversa. No modo **Menu + IA**, o recurso funciona quando a mensagem é
+   encaminhada à IA.
+
+   - **Criar** · “Crie uma imagem de um gato astronauta” ou `/imagem um gato astronauta`.
+   - **Editar** · Envie uma foto com “Troque o fundo por uma praia” na legenda ou
+     responda à foto com `/editar troque o fundo por uma praia`.
+
+O ComfyUI processa os pedidos na fila local. O ZapIA envia o PNG na conversa em que
+recebeu o pedido. Aguarde a resposta antes de mandar outra mensagem no mesmo chat,
+pois o auto-reply dá prioridade à mensagem mais recente. Erros aparecem na
+atividade do pipeline. O ComfyUI guarda fotos enviadas para edição em
+`input/zapia/` e grava os resultados no diretório temporário dele.
+
+A resolução inicial é 768 × 768 para criação. A edição preserva a proporção
+da referência. Para um primeiro teste com menos memória, adicione
+`ZAPIA_IMAGE_RESOLUTION=512` ao comando de inicialização.
+
 ## App instalável (Apple Silicon)
 
 Para gerar um `.dmg` (arrastar para Aplicativos) e um `.zip`:
@@ -133,9 +179,7 @@ o motor retorna mensagens de demonstração identificadas como stub.
 ```bash
 cd bridge
 npm ci
-npm run build
-npm test
-npm run smoke:pipeline
+npm run check
 cd ..
 python3 -m unittest discover -s mlx-service -v
 ./scripts/smoke-bootstrap.sh
@@ -198,14 +242,13 @@ locais mostraram respostas mais adequadas nele. O Apple ainda pode soar artifici
 ou confundir referências; as verificações automáticas não substituem revisão das
 saídas. O perfil personalizado salvo é preservado.
 
-Para avaliar conversas sintéticas sem conectar ao WhatsApp:
+Para comparar os modelos locais com as mesmas conversas sintéticas:
 
 ```bash
 ./scripts/build-apple-helper.sh
-ZAPIA_EVAL_MODELS=qwen2.5-7b-instruct-4bit \
-  ZAPIA_EVAL_OUTPUT=docs/conversa-qwen-avaliacao.json \
+ZAPIA_EVAL_MODELS=apple-intelligence,qwen2.5-7b-instruct-4bit \
+  ZAPIA_EVAL_OUTPUT=/tmp/zapia-avaliacao.json \
   ./bridge/node_modules/.bin/tsx scripts/evaluate-conversation.mts
-# Troque o modelo por apple-intelligence para avaliar o motor nativo.
 ```
 
 As saídas reais registradas em `docs/conversa-*-avaliacao.json` permitem revisar

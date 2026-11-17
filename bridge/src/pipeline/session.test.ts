@@ -5,7 +5,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
-import { WhatsAppSession, reconnectDelay, type SessionDependencies } from "../whatsapp/session.js";
+import { WhatsAppSession, reconnectDelay, type SessionDependencies, type WhatsAppSessionEvents } from "../whatsapp/session.js";
 
 async function waitFor(check: () => boolean) {
   for (let i = 0; i < 300; i++) { if (check()) return; await delay(5); }
@@ -103,4 +103,45 @@ it("caches history but emits only live messages received after startup", async t
   assert.equal(inbound.length,1);
   assert.equal((inbound[0] as any).messageId,"live");
   assert.equal(h.session.listChats().length,1);
+});
+
+it("passes image references from captions and quoted photos to the pipeline", async (t) => {
+  const { session, sockets } = setup(t);
+  await session.start();
+  const { ev } = sockets[0]!;
+  ev.emit("connection.update", { connection: "open" });
+  const incoming: WhatsAppSessionEvents["inbound"][] = [];
+  session.on("inbound", (...args) => incoming.push(args));
+  const photo = { mimetype: "image/jpeg", fileLength: 11 * 1024 * 1024 };
+  const key = { remoteJid: "test@s.whatsapp.net", fromMe: false };
+  const messageTimestamp = Math.floor(Date.now() / 1000);
+  ev.emit("messages.upsert", {
+    type: "notify",
+    messages: [
+      {
+        key: { ...key, id: "caption" }, messageTimestamp,
+        message: { imageMessage: { ...photo, caption: "Troque o fundo" } },
+      },
+      {
+        key: { ...key, id: "reply" }, messageTimestamp,
+        message: { extendedTextMessage: {
+          text: "/editar Remova o fundo",
+          contextInfo: { stanzaId: "original", quotedMessage: { imageMessage: photo } },
+        } },
+      },
+      {
+        key: { ...key, id: "text" }, messageTimestamp,
+        message: { conversation: "/imagem um gato astronauta" },
+      },
+    ],
+  });
+  assert.deepEqual(incoming.map(([msg]) => msg.text), [
+    "Troque o fundo", "/editar Remova o fundo", "/imagem um gato astronauta",
+  ]);
+  for (const [, download] of incoming.slice(0, 2)) {
+    assert.ok(download);
+    // Oversized media is rejected from metadata before any network download.
+    assert.deepEqual(await download(), { bytes: Buffer.alloc(0), mimeType: "image/jpeg" });
+  }
+  assert.equal(incoming[2]?.[1], undefined);
 });

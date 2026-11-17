@@ -12,6 +12,7 @@
  *   ZAPIA_ENGINE  — auto | mlx | stub (default auto: MLX if mlx-service up)
  *   ZAPIA_MLX_URL — mlx-service base URL (default http://127.0.0.1:8742)
  *   ZAPIA_MLX_MODEL — preferred catalog model id
+ *   ZAPIA_COMFYUI_PORT — enable images using ComfyUI on 127.0.0.1 at this port
  */
 
 import { migrateLegacyData } from "./compatibility.js";
@@ -28,6 +29,7 @@ import { MessagePipeline } from "./pipeline/pipeline.js";
 import { resolveEngineMode } from "./pipeline/mlxEngine.js";
 import { SelectableReplyEngine } from "./pipeline/selectableEngine.js";
 import { defaultModelId } from "./pipeline/models.js";
+import { ComfyImageEngine, type DownloadImage } from "./images/comfyImageEngine.js";
 import type { ModelStatus, PipelineConfigureParams } from "./protocol/types.js";
 
 function defaultAuthDir(): string {
@@ -162,6 +164,10 @@ async function sendMessage(chatId: string, text: string): Promise<{ messageId: s
 }
 
 const automation = new AutomationService(path.join(dataDir, "atendimento.json"));
+const comfyPort = process.env.ZAPIA_COMFYUI_PORT;
+const imageEngine = comfyPort ? new ComfyImageEngine(
+  Number(comfyPort), Number(process.env.ZAPIA_IMAGE_RESOLUTION ?? 768),
+) : undefined;
 
 const pipeline = new MessagePipeline(
   {
@@ -170,6 +176,14 @@ const pipeline = new MessagePipeline(
     store: messageStore,
     engine: replyEngine,
     sendText: sendMessage,
+    images: imageEngine && {
+      engine: imageEngine,
+      send: async (chatId, image) => {
+        if (session) return session.sendImage(chatId, image);
+        if (stubWa) return { messageId: `stub-out-${randomUUID()}` };
+        throw new Error("WhatsApp not connected");
+      },
+    },
     isSelected: isChatSelected,
     selectedCount: () => selectedChatIds().length,
     isGroup: isGroupChat,
@@ -335,9 +349,9 @@ function wireSession(s: WhatsAppSession): WhatsAppSession {
   s.on("qr", (qr: string | null) => {
     rpc.notify("qr.update", { qr });
   });
-  s.on("inbound", (msg: InboundMessage) => {
+  s.on("inbound", (msg: InboundMessage, downloadImage?: DownloadImage) => {
     rpc.notify("messages.inbound", msg);
-    pipeline.handleInbound(msg, { isGroup: isGroupChat(msg.chatId) });
+    pipeline.handleInbound(msg, { isGroup: isGroupChat(msg.chatId), downloadImage });
   });
   s.on("chats", (chats: Chat[]) => {
     rpc.notify("chats.updated", { chats });
