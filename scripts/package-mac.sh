@@ -46,8 +46,8 @@ cat > "$STAGE/LEIA-ME.txt" <<'TEXT'
 ZapIA — macOS 14+ / Apple Silicon
 
 Arraste ZapIA para Aplicativos e abra o app. Node e bridge já estão incluídos.
-Em Parear, leia o aviso e escaneie o QR pelo WhatsApp > Aparelhos conectados.
-O auto-reply inicia desligado; selecione as conversas e configure o modelo antes de ativar.
+Em Início, leia o aviso e escaneie o QR pelo WhatsApp > Aparelhos conectados.
+Ative Respostas e comandos e escolha as Conversas. Figurinhas não exigem modelo de IA.
 
 Esta versão de teste tem assinatura ad-hoc e não é notarizada pela Apple.
 Em outro Mac, o sistema pode exigir aprovação em Ajustes do Sistema > Privacidade e Segurança.

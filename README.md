@@ -6,7 +6,7 @@
 
 **WhatsApp com IA local, figurinhas, menus programados e atendimento humano em um único app para Mac.**
 
-[**Baixar ZapIA 0.4.1 para Mac Apple Silicon (.dmg)**](https://github.com/mateusfrmacedo/ZapIA/releases/download/v0.4.1/ZapIA-apple-silicon.dmg) · [Versões e notas de lançamento](https://github.com/mateusfrmacedo/ZapIA/releases/latest)
+[**Baixar ZapIA 0.5.0 para Mac Apple Silicon (.dmg)**](https://github.com/mateusfrmacedo/ZapIA/releases/download/v0.5.0/ZapIA-apple-silicon.dmg) · [Versões e notas de lançamento](https://github.com/mateusfrmacedo/ZapIA/releases/latest)
 
 Requer macOS 14+ e Apple Silicon (M1 ou superior). Node e bridge já estão incluídos.
 O pacote usa assinatura ad-hoc e não tem notarização Apple.
@@ -144,8 +144,8 @@ empacotamento do Mac. Para usar outras instalações, configure `ZAPIA_FFMPEG_PA
 e `ZAPIA_FFPROBE_PATH`. Não é necessário instalar outro bot nem copiar sua sessão;
 feche o FigurinhaZap se estiver usando a mesma conta.
 
-A integração está no código-fonte; os links da versão 0.4.1 acima continuam apontando
-para a versão anterior. Gere um novo app com `./scripts/run-mac.sh` ou um instalador
+Os instaladores são compilados e testados no GitHub Actions antes da publicação.
+Para compilar localmente, use `./scripts/run-mac.sh` ou um instalador
 com `./scripts/package-mac.sh` no Mac. Créditos: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## Criar e editar imagens pelo WhatsApp
