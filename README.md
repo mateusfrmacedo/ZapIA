@@ -6,32 +6,82 @@
 
 **WhatsApp com IA local, figurinhas, menus programados e atendimento humano em um único app para Mac.**
 
-[**ZapIA 0.5.0 — versão e downloads**](https://github.com/mateusfrmacedo/ZapIA/releases/tag/v0.5.0) · [Versões e notas de lançamento](https://github.com/mateusfrmacedo/ZapIA/releases/latest)
+[**Versão 0.5.0 e downloads**](https://github.com/mateusfrmacedo/ZapIA/releases/tag/v0.5.0) · [Compilação do instalador](https://github.com/mateusfrmacedo/ZapIA/actions/workflows/release-mac.yml) · [Última versão estável](https://github.com/mateusfrmacedo/ZapIA/releases/latest)
 
-Requer macOS 14+ e Apple Silicon (M1 ou superior). Node e bridge já estão incluídos.
-O pacote usa assinatura ad-hoc e não tem notarização Apple.
+## Novidades da versão 0.5.0
 
-App nativo **macOS** (Apple Silicon) que conecta sua conta WhatsApp pessoal via WhatsApp Web (Baileys), deixa você escolher em quais chats ativar auto-reply, e gera respostas **locais** em português com **Qwen/MLX** (Qwen2.5 4-bit) ou **Apple Intelligence** (Foundation Models).
+- **FigurinhaZap integrado:** transforme fotos e vídeos em figurinhas na mesma conta do WhatsApp.
+- **Comando simples:** envie a mídia com a legenda **figurinha**, ou responda à mídia com essa palavra.
+- **Vídeo com áudio opcional:** `figurinha !audio-separado` entrega a figurinha e o som em mensagens separadas.
+- **Interface mais direta:** cinco áreas, menos texto e opções extras recolhidas.
+- **Ajuda no WhatsApp:** envie `comandos` ou `ajuda` para consultar as opções.
+- **Instalador automático:** o GitHub Actions compila, testa e publica o pacote para Apple Silicon.
 
-> **Aviso:** o bridge usa cliente WhatsApp Web não oficial. Isso pode violar os Termos do WhatsApp/Meta e há risco de banimento da conta. Uso sob sua responsabilidade. Sem afiliação com Meta/WhatsApp. Inferência **não** usa APIs de LLM na nuvem.
+IA local, menus programados e atendimento humano continuam disponíveis.
+As figurinhas funcionam sem carregar um modelo de IA.
 
-## O aplicativo
+## Baixar e instalar
 
-Capturas da interface anterior do ZapIA em modo demonstração, com dados fictícios e WhatsApp simulado. A interface atual segue [DESIGN.md](DESIGN.md).
+Abra a [página da versão 0.5.0](https://github.com/mateusfrmacedo/ZapIA/releases/tag/v0.5.0)
+e procure **ZapIA-apple-silicon.dmg** em **Assets**. Abra o DMG e arraste o ZapIA para **Aplicativos**.
 
-**Atendimento: modo híbrido, saudação e expediente**
+> **Código-fonte não é instalador.** Os links **Source code (zip)** e **Source code (tar.gz)**
+> contêm o projeto para desenvolvimento. O DMG só é anexado depois que a compilação e os testes
+> do pacote terminam com sucesso. Se ainda não estiver listado, acompanhe o
+> [GitHub Actions](https://github.com/mateusfrmacedo/ZapIA/actions/workflows/release-mac.yml).
+> A versão 0.4.1 não inclui as novidades da 0.5.0.
 
-![Tela Atendimento do ZapIA com modo Menu + IA, saudação e expediente](docs/images/atendimento.jpg)
+Requer **macOS 14+ e Apple Silicon (M1 ou superior)**. O instalador inclui Node,
+FFmpeg, FFprobe e o bridge; não exige Xcode ou Terminal para usar o app.
+O pacote tem assinatura ad-hoc e não é notarizado pela Apple. O macOS pode pedir
+liberação em **Ajustes do Sistema → Privacidade e Segurança**.
 
-**Respostas programadas e atendentes**
+Apple Intelligence requer macOS 26+ e disponibilidade no Mac. Qwen/MLX e ComfyUI
+exigem configuração local separada; são opcionais para criar figurinhas.
 
-![Editor de respostas programadas e lista de atendentes do ZapIA](docs/images/respostas-e-atendentes.jpg)
+## Começar a usar
 
-**Controle de auto-reply por conversa**
+1. Em **Início**, conecte o WhatsApp pelo QR.
+2. Em **Conversas**, escolha quem pode receber respostas e comandos.
+3. Ligue **Respostas e comandos** em Início ou Conversas.
+4. Envie uma foto ou vídeo com a legenda **figurinha** a partir de uma conversa ativada.
 
-![Lista de conversas fictícias com ativação individual do auto-reply](docs/images/chats.jpg)
+Vídeos: até **7 segundos**. Arquivos: até **20 MB**. Mídias de visualização única não são convertidas.
+Para usar uma mídia já enviada, toque em **Responder** e escreva **figurinha**;
+uma mensagem solta depois da mídia não cria a associação.
 
-## ZapIA 0.4 — união dos projetos
+## Interface simplificada
+
+| Área | O que fazer |
+|---|---|
+| **Início** | Conectar pelo QR, ver a conta e ativar o bot |
+| **Conversas** | Buscar contatos e ligar ou desligar o bot por conversa |
+| **Atendimento** | Escolher IA, Menu ou Menu + IA; editar respostas e salvar |
+| **Comandos** | Consultar como criar figurinhas, pedir ajuda e usar imagens |
+| **Ajustes** | Escolher o modelo e editar a personalidade da IA |
+
+Saudação, horário, atendentes e comunicados ficam recolhidos em Atendimento.
+Diagnóstico e atividade ficam em **Ajustes → Avançado → Diagnóstico e atividade**.
+As cores acompanham os modos claro e escuro do Mac, com o verde do FigurinhaZap nas ações.
+As decisões visuais estão em [DESIGN.md](DESIGN.md).
+
+> **Aviso:** o ZapIA usa um cliente WhatsApp Web não oficial (Baileys).
+> O uso pode violar os termos do WhatsApp/Meta e resultar em banimento.
+> Sem afiliação com Meta/WhatsApp. A inferência de IA roda localmente no Mac.
+
+<details>
+<summary>Capturas da interface anterior</summary>
+
+As imagens abaixo são da versão anterior, em modo demonstração com dados fictícios.
+Não representam as telas simplificadas da 0.5.0.
+
+![Atendimento da interface anterior](docs/images/atendimento.jpg)
+![Respostas e atendentes da interface anterior](docs/images/respostas-e-atendentes.jpg)
+![Conversas da interface anterior](docs/images/chats.jpg)
+
+</details>
+
+## IA, menus e atendimento humano
 
 O **ZapIA** reúne o app de IA local e os recursos de atendimento do antigo
 **BotChat** em um único aplicativo nativo para **macOS**. Os históricos Git dos
@@ -72,7 +122,7 @@ automáticas dos destinatários. Eles não exigem selecionar os contatos em Conv
   para o novo nome no primeiro uso, preservando os arquivos originais. Feche o app
   antigo antes de abrir o ZapIA. Variáveis `IAZAP_*` antigas continuam aceitas para
   compatibilidade; as novas têm prioridade.
-- Para trazer o atendimento do BotChat, abra **Atendimento → Importar do BotChat…**
+- Para trazer o atendimento do BotChat, abra **Atendimento → Mais → Importar do BotChat…**
   e selecione o `config.json` da instalação anterior (normalmente em
   `~/Library/Application Support/BotChat/`). Revise o resultado e clique em
   **Salvar**. O formato antigo `respostas.json` também é aceito.
@@ -84,7 +134,7 @@ automáticas dos destinatários. Eles não exigem selecionar os contatos em Conv
 - Esta unificação está focada no Mac. Os instaladores históricos Windows do BotChat
   continuam no repositório antigo; não são uma versão Windows do ZapIA.
 
-## Começar (QR no app)
+## Executar pelo código-fonte (desenvolvimento)
 
 No Mac (Apple Silicon), a partir da raiz do repo:
 
@@ -102,7 +152,7 @@ open ZapIA/ZapIA.xcodeproj
 
 1. Scheme **ZapIA** → destino **My Mac** → **Run** (▶).
 2. Em **Início**: aceite o aviso de risco ToS.
-3. O app **inicia o bridge Node sozinho** (sem Terminal separado), escuta `$TMPDIR/zapia-bridge.sock` com `ZAPIA_TOKEN=dev-token-change-me`, e mostra o **QR grande** assim que o Baileys emitir `qr.update`.
+3. O app inicia a conexão do WhatsApp e mostra o QR, sem outro Terminal.
 4. No telefone: WhatsApp → Aparelhos conectados → Conectar um aparelho → escaneie.
 5. Status vira **Conectado**; o QR desaparece.
 
@@ -114,11 +164,6 @@ O ZapIA usa o conversor do [FigurinhaZap](https://github.com/mateusfrmacedo/figu
 na mesma sessão do WhatsApp. A tela **Início** reúne QR, conexão e ativação;
 **Comandos** mostra as instruções de uso. A navegação tem Início, Conversas, Atendimento, Comandos e Ajustes.
 Diagnóstico e atividade ficam em **Ajustes → Avançado**.
-
-1. Conecte o WhatsApp em **Início**.
-2. Ative as conversas desejadas em **Conversas** e ligue **Ativar respostas e comandos**.
-3. Envie uma foto ou vídeo com a legenda **figurinha**. Também é possível responder
-   a uma foto ou vídeo com **figurinha**.
 
 | Comando | Resultado |
 |---|---|
@@ -145,8 +190,8 @@ e `ZAPIA_FFPROBE_PATH`. Não é necessário instalar outro bot nem copiar sua se
 feche o FigurinhaZap se estiver usando a mesma conta.
 
 Os instaladores são compilados e testados no GitHub Actions antes da publicação.
-Para compilar localmente, use `./scripts/run-mac.sh` ou um instalador
-com `./scripts/package-mac.sh` no Mac. Créditos: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Para executar pelo código-fonte, use `./scripts/run-mac.sh`. Para gerar um instalador,
+use `./scripts/package-mac.sh` no Mac. Créditos: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## Criar e editar imagens pelo WhatsApp
 
@@ -203,7 +248,7 @@ Para gerar um `.dmg` (arrastar para Aplicativos) e um `.zip`:
 # Saída: dist-mac/ZapIA-apple-silicon.dmg e .zip
 ```
 
-O pacote inclui Node e o bridge compilado com dependências de produção. O usuário
+O pacote inclui Node, FFmpeg, FFprobe e o bridge compilado com dependências de produção. O usuário
 não precisa de Xcode, Node, npm ou do checkout para parear o WhatsApp. O bridge
 usa os recursos do próprio app e grava seus logs em `ZAPIA_DATA/bridge.log`.
 Requer macOS 14+ e Apple Silicon.
@@ -234,7 +279,7 @@ quando o cliente conecta depois da geração do código.
 ## Alternar Apple Intelligence e Qwen / MLX
 
 Em **Ajustes → Inteligência artificial → Modelo**, escolha **Apple Intelligence
-(local)** ou um modelo Qwen e clique em **Aplicar modelo**. A preferência é salva
+(local)** ou um modelo Qwen e clique em **Usar modelo**. A preferência é salva
 para a próxima abertura. A troca cancela respostas antigas ainda em geração.
 
 - **Apple Intelligence**: requer macOS 26+, Mac compatível e Apple Intelligence
@@ -242,7 +287,7 @@ para a próxima abertura. A troca cancela respostas antigas ainda em geração.
   sem Python ou download de pesos pelo ZapIA. Indisponibilidade e recusas do modelo
   aparecem como erro; não há troca silenciosa para outro motor.
 - **Qwen / MLX**: continua usando o serviço Python e os pesos configurados localmente.
-  O modelo é carregado sob demanda, ou pelo botão **Carregar modelo**.
+  O modelo é carregado sob demanda, ou pelo botão **Recarregar**.
 
 O helper nativo Apple é compilado pelo Xcode e incluído no app. Para usar o bridge
 pelo Terminal, compile-o uma vez com `./scripts/build-apple-helper.sh`.
@@ -344,11 +389,10 @@ node --import tsx ../scripts/smoke-conversation.mts
 
 ## Perfil e prompt ativo (0.2.3)
 
-Editar o campo Prompt aplica o texto automaticamente após uma pausa de 800 ms.
-**Aplicar prompt agora** permite ativá-lo imediatamente. A indicação **Prompt ativo
-nas próximas respostas** compara a impressão SHA-256 do texto com a configuração
-que o bridge confirmou; texto salvo apenas no Mac não é apresentado como ativo.
-Se estiver offline, o perfil é sincronizado ao reconectar.
+Em **Ajustes → Personalidade**, a edição é aplicada automaticamente após uma pausa
+na digitação. **Salvo** indica que o bridge confirmou o perfil ativo; **Salvo no Mac**
+indica uma preferência local ainda não confirmada pelo bridge. Se estiver offline,
+o perfil é sincronizado ao reconectar. **Restaurar padrão** recupera o perfil inicial.
 
 O perfil atual prevalece sobre afirmações anteriores no histórico. Não é necessário
 apagar a conversa para corrigir um nome antigo. Perguntas simples sobre o próprio
@@ -376,7 +420,9 @@ node --import tsx ../scripts/smoke-persona.mts
 
 | Camada | Estado |
 |---|---|
-| SwiftUI macOS (Parear QR in-app, auto-bridge, ToS, chats, status, modelo) | ✅ |
+| SwiftUI macOS (Início, Conversas, Atendimento, Comandos e Ajustes) | Implementado; interface compilada no Mac |
+| FigurinhaZap integrado (WebP estático/animado, áudio separado, ajuda) | Conversões reais e testes do bridge aprovados |
+| DMG 0.5.0 | Disponibilidade em Assets após compilação e teste do pacote no GitHub Actions |
 | Node bridge + Baileys + JSON-RPC (Unix socket) | ✅ |
 | Pipeline (filtro, debounce, cooldown, contexto SQLite, send) | ✅ |
 | `mlx-service` (Python + mlx-lm) + `ManagedReplyEngine` | ✅ Mac real / stub fallback |
@@ -389,17 +435,20 @@ Arquitetura: **SwiftUI + sidecar Node/Baileys (filho do app) + pipeline local + 
 
 ```
 ZapIA/                 # App SwiftUI (Xcode)
-bridge/                # Sidecar Node + Baileys + pipeline + MLX client
+bridge/                # Node + Baileys + pipeline, atendimento, figurinhas e clientes de IA
 mlx-service/           # Helper HTTP local (mlx-lm) — Apple Silicon
 protocol/              # JSON-RPC docs + types (TS; espelhado em Swift)
-scripts/run-mac.sh     # npm install bridge + open/build/launch
+scripts/run-mac.sh     # Instalar dependências, compilar e abrir no Mac
+scripts/package-mac.sh # Gerar DMG e ZIP do app
+.github/workflows/     # Compilação, teste e publicação da versão
+DESIGN.md              # Diretrizes da interface
 ```
 
-## Requisitos (Mac M1 Pro)
+## Requisitos para desenvolver
 
-- **Apple Silicon** (alvo: M1 Pro / 16GB+)
-- **macOS 14+** recomendado
-- **Xcode 15+**
+- **Apple Silicon**, com **macOS 14+**
+- **Xcode 26+** para compilar com suporte a Apple Intelligence
+- Para IA com Qwen, 16 GB de RAM ou mais são recomendados; figurinhas não exigem os pesos do modelo
 - **Node.js 22.13+** (`node:sqlite` sem flag experimental)
 - **Python 3.10+** com venv para `mlx-service` (Metal) — só para respostas MLX reais
 
@@ -412,10 +461,11 @@ scripts/run-mac.sh     # npm install bridge + open/build/launch
 
 ## Fluxo depois do QR
 
-1. Em **Conversas**: ligue auto-reply só nos JIDs desejados.
-2. Em **Ajustes / Status**: escolha o modelo, **Reload pesos**, ligue o kill switch global.
-3. (Opcional) suba o `mlx-service` para respostas reais; sem ele o motor cai no stub PT-BR.
-4. Receba texto num chat selecionado → debounce → MLX (ou stub) → envio via Baileys.
+1. Ative os contatos em **Conversas** e ligue **Respostas e comandos**.
+2. Para figurinhas, envie foto ou vídeo com a legenda `figurinha`.
+3. Para menus, escolha **Menu** ou **Menu + IA** em **Atendimento** e clique em **Salvar**.
+4. Para IA, selecione um modelo em **Ajustes** e clique em **Usar modelo**.
+   Prepare Apple Intelligence ou o serviço MLX; o modo de demonstração não gera respostas reais do modelo.
 
 ## MLX service (opcional na primeira conexão)
 
@@ -450,6 +500,8 @@ ZAPIA_TOKEN=dev-token-change-me npm run serve   # estável (sem watch)
 | `ZAPIA_ENGINE` | `auto` (`mlx` \| `stub` \| `auto`) |
 | `ZAPIA_MLX_URL` | `http://127.0.0.1:8742` |
 | `ZAPIA_MLX_MODEL` | `qwen2.5-7b-instruct-4bit` |
+| `ZAPIA_FFMPEG_PATH` | FFmpeg instalado com o bridge |
+| `ZAPIA_FFPROBE_PATH` | FFprobe instalado com o bridge |
 
 **Logout** (`session.logout` / UI) apaga só `ZAPIA_AUTH`. Contexto SQLite fica em `ZAPIA_DATA`.
 
@@ -463,7 +515,7 @@ ZAPIA_TOKEN=dev-token-change-me npm run serve   # estável (sem watch)
 
 ## IPC
 
-JSON-RPC 2.0, newline-delimited, Unix socket. Notificação `qr.update` alimenta o QR na tela Parear. Ver [`protocol/PROTOCOL.md`](protocol/PROTOCOL.md).
+JSON-RPC 2.0, newline-delimited, Unix socket. Notificação `qr.update` alimenta o QR na tela Início. Ver [`protocol/PROTOCOL.md`](protocol/PROTOCOL.md).
 
 ## Conexão única
 
