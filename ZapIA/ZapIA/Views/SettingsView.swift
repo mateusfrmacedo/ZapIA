@@ -16,7 +16,7 @@ struct SettingsView: View {
                 }.disabled(!bridge.isConnected)
                 LabeledContent("Estado", value: bridge.modelStatus.state.label)
                 HStack {
-                    Button(isApplyingModel ? "Aplicando…" : "Usar modelo") {
+                    Button(isApplyingModel ? "Aplicando…" : store.preferredModelId == "apple-intelligence" ? "Usar modelo" : "Preparar Qwen") {
                         isApplyingModel = true
                         let modelId = store.preferredModelId
                         Task {
@@ -24,15 +24,24 @@ struct SettingsView: View {
                             isApplyingModel = false
                         }
                     }.buttonStyle(.borderedProminent)
-                        .disabled(!bridge.isConnected || isApplyingModel)
+                        .disabled(!bridge.isConnected || isApplyingModel || bridge.modelStatus.state == .loading)
                     Button("Recarregar") { Task { await bridge.reloadModel() } }
-                        .disabled(!bridge.isConnected || isApplyingModel)
+                        .disabled(!bridge.isConnected || isApplyingModel || bridge.modelStatus.state == .loading)
+                }
+                if bridge.modelStatus.state == .loading {
+                    ProgressView("Preparando Qwen…")
+                    Text(bridge.modelStatus.memoryNote).font(.caption).foregroundStyle(.secondary)
+                } else if bridge.modelStatus.backend != "apple", bridge.modelStatus.state != .ready {
+                    Text("Na primeira vez, o app baixa os pesos do modelo. Mantenha o Mac conectado e aguarde Pronto.")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
                 if let error = bridge.modelStatus.lastError {
                     Text(error).font(.caption).foregroundStyle(.red)
                 }
             }
             Section("Personalidade") {
+                Text("Edite o jeito de conversar e acrescente nome, gostos ou outras informações.")
+                    .font(.caption).foregroundStyle(.secondary)
                 TextEditor(text: $store.systemPromptPT)
                     .font(.body).frame(minHeight: 110)
                     .accessibilityLabel("Instruções para a IA")

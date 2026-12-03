@@ -11,6 +11,7 @@ export class SelectableReplyEngine implements ReplyEngine {
   private apple: AppleReplyEngine;
   private mlx: ManagedReplyEngine;
   private modelId: string;
+  private preparation: { modelId: string; message: string; error: boolean } | null = null;
 
   constructor(opts?: { mode?: EngineMode; baseUrl?: string; modelId?: string; appleHelperPath?: string }) {
     this.modelId = opts?.modelId ?? defaultModelId();
@@ -23,7 +24,16 @@ export class SelectableReplyEngine implements ReplyEngine {
   getStatus(): ModelStatus {
     const selected = this.modelId === APPLE_MODEL_ID ? this.apple.getStatus() : this.mlx.getStatus();
     const mlxModels = this.mlx.getStatus().availableModels.filter((m) => m.id !== APPLE_MODEL_ID);
-    return { ...selected, availableModels: [...mlxModels, APPLE_MODEL] };
+    const pending = this.preparation?.modelId === this.modelId ? this.preparation : null;
+    return { ...selected, ...(pending ? {
+      backend: "mlx" as const, engineId: `mlx:${this.modelId}`,
+      state: pending.error ? "error" as const : "loading" as const,
+      memoryNote: pending.message, lastError: pending.error ? pending.message : null,
+    } : {}), availableModels: [...mlxModels, APPLE_MODEL] };
+  }
+
+  setPreparation(modelId: string, message: string | null, error = false): void {
+    this.preparation = message ? { modelId, message, error } : null;
   }
 
   async refresh(): Promise<ModelStatus> {
@@ -46,6 +56,7 @@ export class SelectableReplyEngine implements ReplyEngine {
   }
 
   async generate(request: ReplyRequest): Promise<string> {
+    if (this.preparation?.modelId === this.modelId) throw new Error(this.preparation.message);
     const engine = this.modelId === APPLE_MODEL_ID ? this.apple : this.mlx;
     let prepared = preparePersonaRequest(request, this.modelId === APPLE_MODEL_ID ? "apple" : "mlx");
     const direct = profileNameReply({ ...request, latestUserText: prepared.latestUserText });

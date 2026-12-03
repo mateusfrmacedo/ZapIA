@@ -108,7 +108,8 @@ struct CommandsView: View {
 
 private struct CommandList: View {
     private let commands = [
-        ("figurinha", "Use na legenda da foto ou vídeo, ou em uma resposta à mídia."),
+        ("figurinha", "Foto ou vídeo na legenda, ou em resposta à mídia. Vídeos mantêm o som."),
+        ("figurinha !sem-audio", "Crie uma figurinha sem som."),
         ("figurinha !audio-separado", "Receba também o som do vídeo."),
         ("comandos · ajuda", "Veja os comandos."),
         ("menu · voltar", "Volte às opções do atendimento."),

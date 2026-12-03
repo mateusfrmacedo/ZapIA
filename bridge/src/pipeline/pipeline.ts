@@ -23,7 +23,7 @@ import {
   type ReplyEngine,
 } from "./replyEngine.js";
 
-import { botCommand, type DownloadSticker, type StickerService } from "../stickers/service.js";
+import { CREATING_STICKER, botCommand, type DownloadSticker, type StickerService } from "../stickers/service.js";
 
 export type SendTextFn = (chatId: string, text: string) => Promise<{ messageId: string }>;
 type PendingMessage = InboundMessage & { downloadImage?: DownloadImage; downloadSticker?: DownloadSticker };
@@ -40,7 +40,7 @@ export type PipelineDeps = {
   };
   stickers?: {
     engine: Pick<StickerService, "reply">;
-    send: (chatId: string, sticker: Buffer, animated: boolean) => Promise<{ messageId: string }>;
+    send: (chatId: string, sticker: Buffer, animated: boolean, audio?: Buffer, duration?: number) => Promise<{ messageId: string }>;
     sendAudio: (chatId: string, audio: Buffer) => Promise<{ messageId: string }>;
   };
   /** Returns whether chatId is in the selected auto-reply set. */
@@ -367,7 +367,20 @@ export class MessagePipeline extends EventEmitter {
       const routed = this.routeReply?.(msg);
       if (routed === null) return;
       const sticker = this.stickers && routed === undefined && botCommand(msg.text)
-        ? await this.stickers.engine.reply(msg.text, isCurrent, msg.downloadSticker) : undefined;
+        ? await this.stickers.engine.reply(msg.text, isCurrent, msg.downloadSticker, async () => {
+          if (!isCurrent()) return;
+          this.sendingChats.add(msg.chatId);
+          this.activeReplies.set(job, "sending");
+          try {
+            const sent = await this.sendText(msg.chatId, CREATING_STICKER);
+            this.recordOutbound(msg.chatId, sent.messageId, CREATING_STICKER);
+          } finally {
+            this.sendingChats.delete(msg.chatId);
+            this.activeReplies.set(job, "generating");
+            const queued = this.pendingLatest.get(msg.chatId);
+            if (queued && this.enabled && !this.debounceTimers.has(msg.chatId)) this.scheduleReply(queued);
+          }
+        }) : undefined;
       const request = !sticker && this.images && routed === undefined ? imageRequest(msg.text, Boolean(msg.downloadImage)) : undefined;
       const media = request && this.images ? await this.images.engine.reply(request, isCurrent, msg.downloadImage) : undefined;
       const reply = (sticker ? ("sticker" in sticker ? sticker.description : sticker.text) : media ? ("image" in media ? media.description : media.text) : routed ??
@@ -399,12 +412,12 @@ export class MessagePipeline extends EventEmitter {
       this.emitStatus();
 
       const { messageId } = sticker && "sticker" in sticker && this.stickers
-        ? await this.stickers.send(msg.chatId, sticker.sticker, sticker.animated)
+        ? await this.stickers.send(msg.chatId, sticker.sticker, sticker.animated, sticker.audioMode === "native" ? sticker.audio : undefined, sticker.duration)
         : media && "image" in media && this.images
         ? await this.images.send(msg.chatId, media.image)
         : await this.sendText(msg.chatId, reply);
       this.recordOutbound(msg.chatId, messageId, reply);
-      if (sticker && "sticker" in sticker && sticker.audio && this.stickers && isCurrent()) {
+      if (sticker && "sticker" in sticker && sticker.audio && sticker.audioMode === "separate" && this.stickers && isCurrent()) {
         const audio = await this.stickers.sendAudio(msg.chatId, sticker.audio);
         this.recordOutbound(msg.chatId, audio.messageId, "[Áudio da figurinha]");
       }

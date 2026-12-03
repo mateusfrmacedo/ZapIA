@@ -16,6 +16,8 @@
  */
 
 import { migrateLegacyData } from "./compatibility.js";
+import { fileURLToPath } from "node:url";
+import { MlxRuntime } from "./pipeline/mlxRuntime.js";
 import os from "node:os";
 import { randomUUID } from "node:crypto";
 import { AutomationService, broadcastRecipients, parseAutomationConfig } from "./automation/service.js";
@@ -112,6 +114,55 @@ const replyEngine = new SelectableReplyEngine({
   modelId: process.env.ZAPIA_MLX_MODEL || defaultModelId(),
 });
 
+const mlxRuntime = new MlxRuntime({
+  sourceDir: process.env.ZAPIA_MLX_SOURCE ?? path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../mlx-service"),
+  dataDir: path.join(dataDir, "mlx"),
+  baseUrl: process.env.ZAPIA_MLX_URL ?? "http://127.0.0.1:8742",
+  python: process.env.ZAPIA_MLX_PYTHON,
+  pythonPath: process.env.ZAPIA_MLX_PYTHONPATH,
+  enabled: !stubWa && resolveEngineMode() !== "stub" && process.env.ZAPIA_MLX_MANAGED !== "0"
+    && process.platform === "darwin" && process.arch === "arm64",
+});
+let preparingModel: string | null = null;
+let preparationEpoch = 0;
+let preparationTail: Promise<void> = Promise.resolve();
+
+function prepareQwen(modelId: string, force = false): void {
+  if (!mlxRuntime.enabled || modelId === "apple-intelligence") {
+    preparationEpoch++; preparingModel = null;
+    replyEngine.setPreparation(modelId, null);
+    return;
+  }
+  if (preparingModel === modelId || (!force && replyEngine.getStatus().state === "ready")) return;
+  const epoch = ++preparationEpoch;
+  preparingModel = modelId;
+  const current = () => epoch === preparationEpoch;
+  replyEngine.setPreparation(modelId, "Iniciando Qwen no Mac…");
+  notifyModelStatus(replyEngine.getStatus());
+  const task = preparationTail.then(async () => {
+    try {
+      if (!current()) return;
+      await mlxRuntime.start(modelId);
+      if (!current()) return;
+      await replyEngine.setModelId(modelId);
+      if (!current()) return;
+      replyEngine.setPreparation(modelId, "Baixando e carregando o modelo. A primeira vez pode levar vários minutos. Mantenha o Mac conectado à internet.");
+      notifyModelStatus(replyEngine.getStatus());
+      const loaded = await replyEngine.reload();
+      if (!current()) return;
+      if (loaded.lastError || loaded.state === "error") throw new Error(loaded.lastError ?? "Não foi possível carregar o Qwen.");
+      // reload's public status still includes the preparation overlay until it is cleared.
+      replyEngine.setPreparation(modelId, null);
+      if (replyEngine.getStatus().state !== "ready") throw new Error(replyEngine.getStatus().lastError ?? "O Qwen não ficou pronto. Use Preparar Qwen para tentar novamente.");
+    } catch (error) {
+      if (current()) replyEngine.setPreparation(modelId, error instanceof Error ? error.message : String(error), true);
+    } finally {
+      if (current()) { preparingModel = null; notifyModelStatus(replyEngine.getStatus()); }
+    }
+  });
+  preparationTail = task.catch(() => {});
+}
+
 function getStatus(): SessionStatus {
   return session ? session.getStatus() : { ...stubStatus };
 }
@@ -180,8 +231,8 @@ const pipeline = new MessagePipeline(
     sendText: sendMessage,
     stickers: {
       engine: new StickerService(),
-      send: async (chatId, sticker, animated) => {
-        if (session) return session.sendSticker(chatId, sticker, animated);
+      send: async (chatId, sticker, animated, audio, duration) => {
+        if (session) return session.sendSticker(chatId, sticker, animated, audio, duration);
         if (stubWa) return { messageId: `stub-sticker-${randomUUID()}` };
         throw new Error("WhatsApp not connected");
       },
@@ -323,13 +374,19 @@ const rpc = new RpcServer(token, {
   },
   modelGetStatus: async () => replyEngine.getStatus(),
   modelConfigure: async ({ modelId }) => {
-    const status = await replyEngine.setModelId(modelId);
+    await replyEngine.setModelId(modelId);
+    prepareQwen(modelId);
     pipeline.setEngine(replyEngine);
-    rpc.notify("model.status", status);
+    rpc.notify("model.status", replyEngine.getStatus());
     rpc.notify("pipeline.status", pipeline.getStatus());
-    return status;
+    return replyEngine.getStatus();
   },
   modelReload: async () => {
+    const selected = replyEngine.getStatus().modelId;
+    if (selected !== "apple-intelligence" && mlxRuntime.enabled) {
+      prepareQwen(selected, true);
+      return replyEngine.getStatus();
+    }
     const status = await replyEngine.reload();
     pipeline.setEngine(replyEngine);
     rpc.notify("model.status", status);
@@ -340,9 +397,10 @@ const rpc = new RpcServer(token, {
 
 async function applyModelFromPipelineConfig(params: PipelineConfigureParams): Promise<void> {
   if (typeof params.modelId === "string" && params.modelId.trim()) {
-    const status = await replyEngine.setModelId(params.modelId.trim());
+    await replyEngine.setModelId(params.modelId.trim());
+    prepareQwen(params.modelId.trim());
     pipeline.setEngine(replyEngine);
-    rpc.notify("model.status", status);
+    rpc.notify("model.status", replyEngine.getStatus());
   }
 }
 
@@ -407,7 +465,9 @@ async function main(): Promise<void> {
 }
 
 async function shutdown(): Promise<void> {
+  preparationEpoch++;
   await session?.stop();
+  await mlxRuntime.stop();
   messageStore.close();
   await rpc.close();
   process.exit(0);

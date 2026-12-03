@@ -88,4 +88,4 @@ export async function convertMedia(buffer: Buffer, type: "image" | "video", conf
   } finally { await rm(dir, { recursive: true, force: true }); }
 }
 
-export type MediaConfig = { ffmpeg: string; ffprobe: string; maxBytes: number; audioMode: "off" | "separate" };
+export type MediaConfig = { ffmpeg: string; ffprobe: string; maxBytes: number; audioMode: "native" | "off" | "separate" };

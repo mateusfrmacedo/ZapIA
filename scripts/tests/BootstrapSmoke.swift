@@ -15,6 +15,17 @@ struct BootstrapSmoke {
         }
         let bridge = BridgeClient()
         let store = AppStore()
+        let originalProfile = store.systemPromptPT
+        let customProfile = "seu nome é bia. você torce para o palmeiras e gosta de café. responda curto."
+        store.systemPromptPT = customProfile
+        guard AppStore().systemPromptPT == customProfile else {
+            print("FAIL: custom personality was replaced by the default"); exit(1)
+        }
+        store.systemPromptPT = originalProfile
+        guard AppStore.defaultSystemPromptPT.contains("Palmeiras") else {
+            print("FAIL: requested default personality missing"); exit(1)
+        }
+        print("PASS: default personality is editable and custom information survives reload")
         let expectsEnabled = ProcessInfo.processInfo.environment["ZAPIA_TEST_RECOVERY"] == "1"
             || ProcessInfo.processInfo.environment["ZAPIA_TEST_HANG"] == "1"
         store.autoReplyEnabled = expectsEnabled

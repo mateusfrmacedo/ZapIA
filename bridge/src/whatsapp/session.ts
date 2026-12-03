@@ -9,6 +9,8 @@ import makeWASocket, {
   DisconnectReason,
   downloadMediaMessage,
   downloadContentFromMessage,
+  generateWAMessage,
+  prepareWAMessageMedia,
   fetchLatestBaileysVersion,
   makeCacheableSignalKeyStore,
   normalizeMessageContent,
@@ -27,6 +29,9 @@ import { maxReferenceBytes, type DownloadImage } from "../images/comfyImageEngin
 
 import { collectMedia, MAX_MEDIA_BYTES, type DownloadSticker } from "../stickers/service.js";
 
+import { attachSound, installSoundStickerEncoder } from "../stickers/sound.js";
+
+installSoundStickerEncoder();
 const log = pino({ level: process.env.ZAPIA_LOG_LEVEL ?? "info" });
 
 export type WhatsAppSessionEvents = {
@@ -126,8 +131,19 @@ export class WhatsAppSession extends EventEmitter {
     return this.sendContent(chatId, { image, mimetype: "image/png" });
   }
 
-  async sendSticker(chatId: string, sticker: Buffer, animated: boolean): Promise<{ messageId: string }> {
-    return this.sendContent(chatId, { sticker, isAnimated: animated });
+  async sendSticker(chatId: string, sticker: Buffer, animated: boolean, audio?: Buffer, duration?: number): Promise<{ messageId: string }> {
+    if (!audio) return this.sendContent(chatId, { sticker, isAnimated: animated });
+    const sock = this.sock;
+    if (!sock?.user || this.status.state !== "connected") throw new Error("WhatsApp desconectado");
+    const [uploaded, message] = await Promise.all([
+      prepareWAMessageMedia({ audio, mimetype: "audio/ogg; codecs=opus", ptt: false, seconds: Math.ceil(duration ?? 7) }, { upload: sock.waUploadToServer, logger: log }),
+      generateWAMessage(chatId, { sticker, isAnimated: animated }, { userJid: sock.user.id, upload: sock.waUploadToServer, logger: log }),
+    ]);
+    if (this.sock !== sock || this.status.state !== "connected") throw new Error("Conexão encerrada antes do envio");
+    if (!uploaded.audioMessage || !message.message || !message.key.id) throw new Error("Upload da figurinha com som incompleto");
+    attachSound(message.message, uploaded.audioMessage);
+    await sock.relayMessage(chatId, message.message, { messageId: message.key.id });
+    return { messageId: message.key.id };
   }
 
   async sendAudio(chatId: string, audio: Buffer): Promise<{ messageId: string }> {
