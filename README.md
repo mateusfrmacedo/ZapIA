@@ -6,7 +6,7 @@
 
 **WhatsApp com IA local, figurinhas, menus programados e atendimento humano em um único app para Mac.**
 
-[**Baixar ZapIA 0.5.0 para Mac Apple Silicon (.dmg)**](https://github.com/mateusfrmacedo/ZapIA/releases/download/v0.5.0/ZapIA-apple-silicon.dmg) · [Versões e notas de lançamento](https://github.com/mateusfrmacedo/ZapIA/releases/latest)
+[**ZapIA 0.5.0 — versão e downloads**](https://github.com/mateusfrmacedo/ZapIA/releases/tag/v0.5.0) · [Versões e notas de lançamento](https://github.com/mateusfrmacedo/ZapIA/releases/latest)
 
 Requer macOS 14+ e Apple Silicon (M1 ou superior). Node e bridge já estão incluídos.
 O pacote usa assinatura ad-hoc e não tem notarização Apple.
