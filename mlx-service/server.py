@@ -310,7 +310,21 @@ class Handler(BaseHTTPRequestHandler):
         self._send(404, {"error": "not found"})
 
 
+def watch_parent() -> None:
+    parent = os.environ.get("ZAPIA_PARENT_PID")
+    if not parent:
+        return
+    import time
+    while True:
+        time.sleep(2)
+        try:
+            os.kill(int(parent), 0)
+        except ProcessLookupError:
+            os._exit(0)
+
+
 def main() -> None:
+    threading.Thread(target=watch_parent, daemon=True).start()
     if CACHE_DIR:
         os.makedirs(CACHE_DIR, exist_ok=True)
         os.environ.setdefault("HF_HOME", CACHE_DIR)

@@ -100,7 +100,7 @@ export class MLXReplyEngine implements ReplyEngine {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: "{}",
-      signal: AbortSignal.timeout(600_000), // first HF download can be long
+      signal: AbortSignal.timeout(1_800_000), // first HF download can be long
     });
     const body = (await res.json()) as MlxServiceStatus & { error?: string };
     if (!res.ok && body.state === "error") {
@@ -311,18 +311,16 @@ export class ManagedReplyEngine implements ReplyEngine {
   }
 
   async generate(req: ReplyRequest): Promise<string> {
-    if (this.active === "stub" || this.mode === "stub") {
-      return this.stub.generate(req);
+    if (this.mode === "stub") return this.stub.generate(req);
+    if (this.active === "stub") {
+      throw new Error("Qwen não está pronto. Em Ajustes, escolha o modelo e use Preparar Qwen. Nenhuma resposta de demonstração foi enviada.");
     }
     try {
       return await this.mlx.generate(req);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       this.lastError = message;
-      if (this.mode === "auto") {
-        this.active = "stub";
-        return this.stub.generate(req);
-      }
+      this.cachedService = null;
       throw err;
     }
   }

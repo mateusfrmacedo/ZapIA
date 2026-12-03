@@ -6,13 +6,16 @@
 
 **WhatsApp com IA local, figurinhas, menus programados e atendimento humano em um único app para Mac.**
 
-[**Versão 0.5.0 e downloads**](https://github.com/mateusfrmacedo/ZapIA/releases/tag/v0.5.0) · [Compilação do instalador](https://github.com/mateusfrmacedo/ZapIA/actions/workflows/release-mac.yml) · [Última versão estável](https://github.com/mateusfrmacedo/ZapIA/releases/latest)
+[**Versão 0.5.1 e downloads**](https://github.com/mateusfrmacedo/ZapIA/releases/tag/v0.5.1) · [Compilação do instalador](https://github.com/mateusfrmacedo/ZapIA/actions/workflows/release-mac.yml) · [Última versão estável](https://github.com/mateusfrmacedo/ZapIA/releases/latest)
 
-## Novidades da versão 0.5.0
+## Novidades da versão 0.5.1
 
 - **FigurinhaZap integrado:** transforme fotos e vídeos em figurinhas na mesma conta do WhatsApp.
 - **Comando simples:** envie a mídia com a legenda **figurinha**, ou responda à mídia com essa palavra.
-- **Vídeo com áudio opcional:** `figurinha !audio-separado` entrega a figurinha e o som em mensagens separadas.
+- **Vídeo com som na figurinha:** o comando `figurinha` preserva o áudio do vídeo, como no FigurinhaZap. Use `!sem-audio` para silenciar ou `!audio-separado` para receber duas mensagens.
+- **Aviso de criação restaurado:** o bot informa “Estou criando sua figurinha. Aguarde um instante…” antes da conversão.
+- **Qwen/MLX pelo app:** Python e MLX incluídos; o serviço inicia junto do modelo, sem Terminal separado.
+- **Personalidade editável:** padrão de conversa curta e informal, em minúsculas, torcendo para o Palmeiras. Edite e acrescente informações em Ajustes.
 - **Interface mais direta:** cinco áreas, menos texto e opções extras recolhidas.
 - **Ajuda no WhatsApp:** envie `comandos` ou `ajuda` para consultar as opções.
 - **Instalador automático:** o GitHub Actions compila, testa e publica o pacote para Apple Silicon.
@@ -22,22 +25,24 @@ As figurinhas funcionam sem carregar um modelo de IA.
 
 ## Baixar e instalar
 
-Abra a [página da versão 0.5.0](https://github.com/mateusfrmacedo/ZapIA/releases/tag/v0.5.0)
+Abra a [página da versão 0.5.1](https://github.com/mateusfrmacedo/ZapIA/releases/tag/v0.5.1)
 e procure **ZapIA-apple-silicon.dmg** em **Assets**. Abra o DMG e arraste o ZapIA para **Aplicativos**.
 
 > **Código-fonte não é instalador.** Os links **Source code (zip)** e **Source code (tar.gz)**
 > contêm o projeto para desenvolvimento. O DMG só é anexado depois que a compilação e os testes
 > do pacote terminam com sucesso. Se ainda não estiver listado, acompanhe o
 > [GitHub Actions](https://github.com/mateusfrmacedo/ZapIA/actions/workflows/release-mac.yml).
-> A versão 0.4.1 não inclui as novidades da 0.5.0.
+> A versão 0.4.1 não inclui as novidades da 0.5.1.
 
-Requer **macOS 14+ e Apple Silicon (M1 ou superior)**. O instalador inclui Node,
+Requer **macOS 14+ e Apple Silicon (M1 ou superior)**. O instalador inclui Node, Python, MLX,
 FFmpeg, FFprobe e o bridge; não exige Xcode ou Terminal para usar o app.
 O pacote tem assinatura ad-hoc e não é notarizado pela Apple. O macOS pode pedir
 liberação em **Ajustes do Sistema → Privacidade e Segurança**.
 
-Apple Intelligence requer macOS 26+ e disponibilidade no Mac. Qwen/MLX e ComfyUI
-exigem configuração local separada; são opcionais para criar figurinhas.
+Apple Intelligence requer macOS 26+ e disponibilidade no Mac. Para Qwen, clique em
+**Preparar Qwen** nos Ajustes e aguarde **Pronto**: na primeira vez, o app baixa os pesos
+do modelo (vários GB, conforme 3B ou 7B). O ComfyUI continua exigindo configuração separada.
+Figurinhas não dependem de modelo de IA.
 
 ## Começar a usar
 
@@ -73,7 +78,7 @@ As decisões visuais estão em [DESIGN.md](DESIGN.md).
 <summary>Capturas da interface anterior</summary>
 
 As imagens abaixo são da versão anterior, em modo demonstração com dados fictícios.
-Não representam as telas simplificadas da 0.5.0.
+Não representam as telas simplificadas da 0.5.1.
 
 ![Atendimento da interface anterior](docs/images/atendimento.jpg)
 ![Respostas e atendentes da interface anterior](docs/images/respostas-e-atendentes.jpg)
@@ -167,7 +172,8 @@ Diagnóstico e atividade ficam em **Ajustes → Avançado**.
 
 | Comando | Resultado |
 |---|---|
-| `figurinha` | Foto em WebP estático; vídeo em figurinha animada, sem som |
+| `figurinha` | Foto em WebP estático; vídeo em figurinha animada com som nativo |
+| `figurinha !sem-audio` | Figurinha sem som |
 | `figurinha !audio-separado` | Figurinha e áudio do vídeo em mensagens separadas |
 | `comandos` ou `ajuda` | Lista de comandos no WhatsApp |
 | `menu` ou `voltar` | Opções do atendimento programado |
@@ -181,8 +187,9 @@ verificada pelo FFprobe. Mídias de visualização única não são convertidas.
 Os comandos respeitam a seleção de conversas, o controle global, a permissão de
 grupos e as pausas de atendimento humano. Funcionam nos três modos de atendimento,
 sem carregar um modelo de IA. A fila global aceita até 10 conversões e processa
-uma por vez. O som pode ser enviado como áudio separado; o formato de som nativo
-experimental do FigurinhaZap não é utilizado nesta integração.
+uma por vez. O áudio nativo usa o mesmo formato experimental do FigurinhaZap; a reprodução depende
+da versão do WhatsApp do destinatário. Se o cliente não oferecer suporte, use
+`figurinha !audio-separado`. O aviso de criação é enviado após validar a mídia, antes da conversão.
 
 FFmpeg e FFprobe são instalados com as dependências do bridge e incluídos pelo
 empacotamento do Mac. Para usar outras instalações, configure `ZAPIA_FFMPEG_PATH`
@@ -248,16 +255,16 @@ Para gerar um `.dmg` (arrastar para Aplicativos) e um `.zip`:
 # Saída: dist-mac/ZapIA-apple-silicon.dmg e .zip
 ```
 
-O pacote inclui Node, FFmpeg, FFprobe e o bridge compilado com dependências de produção. O usuário
+O pacote inclui Node, Python 3.12, MLX, FFmpeg, FFprobe e o bridge com dependências de produção. O usuário
 não precisa de Xcode, Node, npm ou do checkout para parear o WhatsApp. O bridge
 usa os recursos do próprio app e grava seus logs em `ZAPIA_DATA/bridge.log`.
 Requer macOS 14+ e Apple Silicon.
 
 Esta versão de teste usa assinatura ad-hoc. Distribuição pública sem alertas do
 Gatekeeper ainda exige um certificado **Developer ID Application** e notarização
-Apple; esses passos não são executados pelo script. A inferência MLX e os pesos
-continuam opcionais e exigem a configuração descrita abaixo. Sem o serviço,
-o motor retorna mensagens de demonstração identificadas como stub.
+Apple; esses passos não são executados pelo script. O Qwen inicia automaticamente quando selecionado; os pesos são baixados na primeira vez.
+Enquanto prepara o modelo ou se houver erro, o app mostra o estado em Ajustes e não envia
+mensagens de demonstração aos contatos. `ZAPIA_ENGINE=stub` continua disponível apenas para testes explícitos.
 
 ### Verificação
 
@@ -270,6 +277,8 @@ python3 -m unittest discover -s mlx-service -v
 ./scripts/smoke-bootstrap.sh
 # Depois de empacotar:
 ./scripts/smoke-package.sh
+# Teste real de Qwen 3B/Metal com o Python do pacote (baixa os pesos):
+./scripts/smoke-mlx-package.sh
 ```
 
 O teste nativo usa WhatsApp simulado e diretórios temporários; não pareia contas.
@@ -279,15 +288,17 @@ quando o cliente conecta depois da geração do código.
 ## Alternar Apple Intelligence e Qwen / MLX
 
 Em **Ajustes → Inteligência artificial → Modelo**, escolha **Apple Intelligence
-(local)** ou um modelo Qwen e clique em **Usar modelo**. A preferência é salva
+(local)** ou um modelo Qwen e clique em **Usar modelo** (Apple) ou **Preparar Qwen**. A preferência é salva
 para a próxima abertura. A troca cancela respostas antigas ainda em geração.
 
 - **Apple Intelligence**: requer macOS 26+, Mac compatível e Apple Intelligence
   ativada/preparada nos Ajustes do Sistema. Usa Foundation Models no dispositivo,
   sem Python ou download de pesos pelo ZapIA. Indisponibilidade e recusas do modelo
   aparecem como erro; não há troca silenciosa para outro motor.
-- **Qwen / MLX**: continua usando o serviço Python e os pesos configurados localmente.
-  O modelo é carregado sob demanda, ou pelo botão **Recarregar**.
+- **Qwen / MLX**: o instalador inclui Python e as bibliotecas MLX. O app inicia o serviço
+  local e carrega o modelo escolhido. Na primeira vez, aguarde o download dos pesos e o
+  estado **Pronto**; use **Recarregar** para tentar novamente após uma falha. O processo
+  gerenciado encerra junto com o app. Uma instância externa já iniciada não é encerrada.
 
 O helper nativo Apple é compilado pelo Xcode e incluído no app. Para usar o bridge
 pelo Terminal, compile-o uma vez com `./scripts/build-apple-helper.sh`.
@@ -389,6 +400,12 @@ node --import tsx ../scripts/smoke-conversation.mts
 
 ## Perfil e prompt ativo (0.2.3)
 
+
+O padrão usa a personalidade fornecida pelo usuário: conversa de WhatsApp em minúsculas,
+curta, informal e torcendo para o Palmeiras. O texto inteiro é editável: acrescente nome,
+gostos e outras informações. Perfis personalizados já salvos são preservados; somente
+o padrão antigo intacto é atualizado. **Restaurar padrão** recupera o novo texto.
+
 Em **Ajustes → Personalidade**, a edição é aplicada automaticamente após uma pausa
 na digitação. **Salvo** indica que o bridge confirmou o perfil ativo; **Salvo no Mac**
 indica uma preferência local ainda não confirmada pelo bridge. Se estiver offline,
@@ -421,11 +438,11 @@ node --import tsx ../scripts/smoke-persona.mts
 | Camada | Estado |
 |---|---|
 | SwiftUI macOS (Início, Conversas, Atendimento, Comandos e Ajustes) | Implementado; interface compilada no Mac |
-| FigurinhaZap integrado (WebP estático/animado, áudio separado, ajuda) | Conversões reais e testes do bridge aprovados |
-| DMG 0.5.0 | Disponibilidade em Assets após compilação e teste do pacote no GitHub Actions |
+| FigurinhaZap integrado (WebP estático/animado, som nativo, aviso e ajuda) | Conversões reais e testes do bridge aprovados |
+| DMG 0.5.1 | Disponibilidade em Assets após compilação e teste do pacote no GitHub Actions |
 | Node bridge + Baileys + JSON-RPC (Unix socket) | ✅ |
 | Pipeline (filtro, debounce, cooldown, contexto SQLite, send) | ✅ |
-| `mlx-service` (Python + mlx-lm) + `ManagedReplyEngine` | ✅ Mac real / stub fallback |
+| `mlx-service` (Python + mlx-lm) + `ManagedReplyEngine` | Runtime incluído; erro visível sem demonstrações automáticas |
 | Protocolo compartilhado (`protocol/`) | ✅ v1 (+ pipeline + model) |
 | App icon (Assets AppIcon) | ✅ |
 
@@ -449,6 +466,7 @@ DESIGN.md              # Diretrizes da interface
 - **Apple Silicon**, com **macOS 14+**
 - **Xcode 26+** para compilar com suporte a Apple Intelligence
 - Para IA com Qwen, 16 GB de RAM ou mais são recomendados; figurinhas não exigem os pesos do modelo
+- **uv** para empacotar o Python/MLX (`brew install uv`)
 - **Node.js 22.13+** (`node:sqlite` sem flag experimental)
 - **Python 3.10+** com venv para `mlx-service` (Metal) — só para respostas MLX reais
 
@@ -464,10 +482,13 @@ DESIGN.md              # Diretrizes da interface
 1. Ative os contatos em **Conversas** e ligue **Respostas e comandos**.
 2. Para figurinhas, envie foto ou vídeo com a legenda `figurinha`.
 3. Para menus, escolha **Menu** ou **Menu + IA** em **Atendimento** e clique em **Salvar**.
-4. Para IA, selecione um modelo em **Ajustes** e clique em **Usar modelo**.
+4. Para IA, selecione um modelo em **Ajustes** e clique em **Usar modelo** (Apple) ou **Preparar Qwen**.
    Prepare Apple Intelligence ou o serviço MLX; o modo de demonstração não gera respostas reais do modelo.
 
-## MLX service (opcional na primeira conexão)
+## MLX service manual (desenvolvimento)
+
+No instalador, o app gerencia o serviço. Os comandos abaixo são para executar pelo código-fonte
+ou manter uma instância externa. Não são necessários para o DMG.
 
 ```bash
 cd mlx-service
@@ -502,6 +523,9 @@ ZAPIA_TOKEN=dev-token-change-me npm run serve   # estável (sem watch)
 | `ZAPIA_MLX_MODEL` | `qwen2.5-7b-instruct-4bit` |
 | `ZAPIA_FFMPEG_PATH` | FFmpeg instalado com o bridge |
 | `ZAPIA_FFPROBE_PATH` | FFprobe instalado com o bridge |
+| `ZAPIA_MLX_MANAGED` | automático no Mac; `0` desliga o início automático |
+| `ZAPIA_MLX_PYTHON` | Python incluído no app ou `.venv` do checkout |
+| `ZAPIA_MLX_PYTHONPATH` | Bibliotecas MLX incluídas no app |
 
 **Logout** (`session.logout` / UI) apaga só `ZAPIA_AUTH`. Contexto SQLite fica em `ZAPIA_DATA`.
 
@@ -509,7 +533,7 @@ ZAPIA_TOKEN=dev-token-change-me npm run serve   # estável (sem watch)
 
 | | Stub | MLX |
 |---|---|---|
-| Quando | `ZAPIA_ENGINE=stub`, ou `auto` sem mlx-service | mlx-service up no Mac (Metal) |
+| Quando | `ZAPIA_ENGINE=stub` explícito | mlx-service up no Mac (Metal) |
 | `engineId` | `stub` | `mlx:qwen2.5-…` |
 | Qualidade | Placeholder PT-BR | Qwen2.5 instruct local |
 

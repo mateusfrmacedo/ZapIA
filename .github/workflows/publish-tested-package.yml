@@ -53,6 +53,6 @@ jobs:
           gh release upload "$TAG" \
             installers/ZapIA-apple-silicon.dmg \
             installers/ZapIA-apple-silicon.zip --clobber
-          git show "$TAG:docs/releases/0.5.0.md" > release-notes.md
+          git show "$TAG:docs/releases/${TAG#v}.md" > release-notes.md
           gh release edit "$TAG" --draft=false --prerelease=false --latest \
             --notes-file release-notes.md

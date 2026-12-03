@@ -6,7 +6,7 @@ Small **localhost-only** HTTP helper that loads **Qwen2.5 Instruct 4-bit** via [
 
 Phase 3 already owns the auto-reply pipeline inside the Node bridge. Keeping inference behind the same `ReplyEngine` interface avoids splitting the debounce/filter/send path. On Mac, **mlx-lm** is the practical path for Hugging Face MLX community weights (download + generate). The Swift app talks model status over the existing Unix JSON-RPC (`model.*`).
 
-Full Metal inference **requires Apple Silicon**. Linux CI / this cloud VM use `ZAPIA_MLX_MOCK=1` or leave the service down → bridge falls back to `StubReplyEngine`.
+Full Metal inference **requires Apple Silicon**. Linux CI / this cloud VM use `ZAPIA_MLX_MOCK=1` or force `ZAPIA_ENGINE=stub` for explicit demonstration replies. Without a real model, normal mode reports an error instead of sending stub messages.
 
 ## Models (M1 Pro 16GB)
 
@@ -16,6 +16,13 @@ Full Metal inference **requires Apple Silicon**. Linux CI / this cloud VM use `Z
 | `qwen2.5-3b-instruct-4bit` | `mlx-community/Qwen2.5-3B-Instruct-4bit` | Safer fallback on 16GB |
 
 First load downloads weights into the Hugging Face cache (`~/Library/Caches/huggingface` or `ZAPIA_MLX_CACHE`).
+
+## Instalador do ZapIA
+
+O DMG inclui Python e MLX. Selecione Qwen em Ajustes e use **Preparar Qwen**.
+O app inicia o serviço local e baixa os pesos na primeira vez; aguarde **Pronto**.
+O perfil pode ser editado em Ajustes → Personalidade. A configuração manual abaixo
+é destinada ao desenvolvimento ou a um serviço externo.
 
 ## Setup (Mac Apple Silicon)
 

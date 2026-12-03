@@ -32,11 +32,27 @@ ditto "$ROOT/bridge/dist" "$RESOURCES/bridge/dist"
 # Preserve attribution and sign the bundled conversion tools for distribution.
 cp "$ROOT/THIRD_PARTY_NOTICES.md" "$RESOURCES/THIRD_PARTY_NOTICES.md"
 find "$RESOURCES/bridge/node_modules" -type f \( -name ffmpeg -o -name ffprobe \) -exec codesign --force --sign - {} \;
-# Include the inference service sources for optional MLX setup; weights are downloaded separately.
+# Include a relocatable Python and production MLX wheels. Only model weights download on first use.
+if ! command -v uv >/dev/null 2>&1; then
+  echo "Instale uv para empacotar o runtime Qwen/MLX (https://docs.astral.sh/uv/)." >&2
+  exit 1
+fi
+UV_PYTHON_INSTALL_DIR="$STAGE/python-download" uv python install 3.12
+PYTHON="$(UV_PYTHON_INSTALL_DIR="$STAGE/python-download" uv python find --managed-python 3.12)"
+PYTHON_PREFIX="$(cd "$(dirname "$PYTHON")/.." && pwd)"
+ditto "$PYTHON_PREFIX" "$RESOURCES/python"
+# Headers and build metadata are not needed by the bundled inference runtime.
+rm -rf "$RESOURCES/python/include" "$RESOURCES/python/share" "$RESOURCES/python/lib/pkgconfig"
+uv pip install --python "$RESOURCES/python/bin/python3.12" \
+  --target "$RESOURCES/mlx-packages" -r "$ROOT/mlx-service/requirements.txt"
+rm -rf "$STAGE/python-download"
+# Include the inference service sources; weights stay in Application Support, outside the app.
 ditto --norsrc "$ROOT/mlx-service" "$RESOURCES/mlx-service"
 rm -rf "$RESOURCES/mlx-service/.venv" "$RESOURCES/mlx-service/__pycache__"
 # Ad-hoc signature supports local testing. Public distribution requires Developer ID + notarization.
 xattr -cr "$APP"
+find "$RESOURCES/python" "$RESOURCES/mlx-packages" -type f \( -name '*.so' -o -name '*.dylib' \) -exec codesign --force --sign - {} \;
+codesign --force --sign - "$RESOURCES/python/bin/python3.12"
 codesign --force --sign - "$APP/Contents/Helpers/node"
 codesign --force --sign - "$APP/Contents/Helpers/zapia-apple-engine"
 codesign --force --deep --sign - "$APP"
@@ -53,8 +69,9 @@ Esta versão de teste tem assinatura ad-hoc e não é notarizada pela Apple.
 Em outro Mac, o sistema pode exigir aprovação em Ajustes do Sistema > Privacidade e Segurança.
 
 Apple Intelligence está disponível em Ajustes > Inteligência artificial (macOS 26+).
-O serviço MLX e os pesos Qwen exigem configuração separada, conforme o README do projeto.
-Sem o serviço MLX, o motor utiliza respostas de demonstração identificadas como stub.
+Python e MLX estão incluídos. Em Ajustes, selecione Qwen e clique em Preparar Qwen.
+Na primeira vez, os pesos do modelo são baixados; aguarde o estado Pronto.
+Sem modelo pronto, o app não envia mensagens de demonstração aos contatos.
 https://github.com/mateusfrmacedo/ZapIA
 TEXT
 hdiutil create -volname ZapIA -srcfolder "$STAGE" -ov -format UDZO "$OUTPUT/ZapIA-apple-silicon.dmg"

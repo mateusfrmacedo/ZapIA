@@ -4,7 +4,7 @@ import { Readable } from "node:stream";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { botCommand, COMMANDS, StickerService, mediaConfig, MAX_MEDIA_BYTES } from "../stickers/service.js";
+import { botCommand, COMMANDS, CREATING_STICKER, StickerService, mediaConfig, MAX_MEDIA_BYTES } from "../stickers/service.js";
 import { checkTools, collectMedia, convertMedia, run, VideoTooLongError } from "../stickers/media.js";
 import { MessagePipeline } from "./pipeline.js";
 import { MessageStore } from "./messageStore.js";
@@ -44,7 +44,7 @@ it("converts real images and videos to bounded WebP and rejects long or invalid 
   assert.ok(animated.sticker.includes(Buffer.from("ANIM")));
   assert.ok(animated.sticker.length <= 500000);
   assert.equal(animated.audio?.toString("ascii", 0, 4), "OggS");
-  const silent = await convertMedia(await readFile(video), "video", config);
+  const silent = await convertMedia(await readFile(video), "video", { ...config, audioMode: "off" });
   assert.equal(silent.audio, undefined);
   await assert.rejects(convertMedia(await readFile(long), "video", config), VideoTooLongError);
   await assert.rejects(convertMedia(Buffer.from("invalid"), "image", config));
@@ -78,11 +78,11 @@ it("routes stickers without AI and cancels conversion output after the global sw
   const sends: string[] = [];
   const pipeline = new MessagePipeline({
     store, engine: { id: "unused", generate: async () => assert.fail("Command reached AI") },
-    sendText: async (_, text) => { sends.push(text); return { messageId: "text" }; },
+    sendText: async (_, text) => { sends.push(text); return { messageId: `text-${sends.length}` }; },
     isSelected: id => id === "selected", selectedCount: () => 1,
     stickers: {
-      engine: new StickerService(async () => {
-        start(); await wait;
+      engine: new StickerService(async (_bytes, _type, _config, onCreating) => {
+        await onCreating?.(); start(); await wait;
         return { sticker: Buffer.from("webp"), animated: true, duration: 1, audio: Buffer.from("sound") };
       }),
       send: async (id, bytes, animated) => { assert.equal(id, "selected"); assert.equal(animated, true); sends.push(bytes.toString()); return { messageId: "sticker-out" }; },
@@ -100,12 +100,42 @@ it("routes stickers without AI and cancels conversion output after the global sw
   receive("cancel", "figurinha !audio-separado"); await started;
   pipeline.setEnabled(false); release();
   await new Promise(resolve => setTimeout(resolve, 30));
-  assert.deepEqual(sends, [COMMANDS]);
+  assert.deepEqual(sends, [COMMANDS, CREATING_STICKER]);
   pipeline.setEnabled(true);
   const sent = waitSent(); receive("valid", "figurinha !audio-separado"); await sent;
-  assert.deepEqual(sends, [COMMANDS, "webp", "sound"]);
+  assert.deepEqual(sends, [COMMANDS, CREATING_STICKER, CREATING_STICKER, "webp", "sound"]);
   assert.ok(store.has("selected", "sticker-out")); assert.ok(store.has("selected", "audio-out"));
   receive("valid", "figurinha !audio-separado");
   await new Promise(resolve => setTimeout(resolve, 20));
-  assert.equal(sends.length, 3);
+  assert.equal(sends.length, 5);
+});
+
+it("announces conversion and passes audio inside the sticker by default, keeping separate/mute explicit", async t => {
+  const store = new MessageStore(":memory:"), events: string[] = [];
+  const engine = new StickerService(async (_bytes, _type, config, creating) => {
+    await creating?.(); events.push("converted");
+    return { sticker: Buffer.from("webp"), animated: true, duration: 1, audio: config.audioMode === "off" ? undefined : Buffer.from("opus") };
+  });
+  const pipeline = new MessagePipeline({
+    store, engine: { id: "unused", generate: async () => assert.fail("Sticker reached AI") },
+    sendText: async (_, text) => { assert.equal(text, CREATING_STICKER); events.push("creating"); return { messageId: "progress" }; },
+    isSelected: () => true, selectedCount: () => 1,
+    stickers: { engine,
+      send: async (_, _sticker, _animated, audio, duration) => {
+        assert.equal(audio?.toString(), "opus"); assert.equal(duration, 1);
+        events.push("native"); return { messageId: "native" };
+      }, sendAudio: async () => assert.fail("Native sound must not be sent separately"),
+    },
+  }, { enabled: true, debounceMs: 0 });
+  t.after(() => { pipeline.setEnabled(false); store.close(); });
+  const sent = new Promise<void>(resolve => pipeline.on("activity", a => { if (a.kind === "sent") resolve(); }));
+  const download = async () => ({ bytes: Buffer.from("video"), type: "video" as const });
+  pipeline.handleInbound({ chatId: "test", messageId: "video", text: "figurinha", fromMe: false, timestamp: Date.now() }, { downloadSticker: download });
+  await sent;
+  assert.deepEqual(events, ["creating", "converted", "native"]);
+  assert.ok(store.has("test", "progress"));
+  const muted = await engine.reply("figurinha !sem-audio", () => true, download);
+  assert.ok("sticker" in muted); assert.equal(muted.audio, undefined); assert.equal(muted.audioMode, "off");
+  const separate = await engine.reply("figurinha !audio-separado", () => true, download);
+  assert.ok("sticker" in separate); assert.equal(separate.audioMode, "separate");
 });

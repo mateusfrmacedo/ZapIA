@@ -186,7 +186,7 @@ describe("MLXReplyEngine against mock service", () => {
 });
 
 describe("ManagedReplyEngine", () => {
-  it("falls back to stub when service is down (auto)", async () => {
+  it("surfaces an unavailable model without sending stub replies (auto)", async () => {
     const engine = new ManagedReplyEngine({
       mode: "auto",
       baseUrl: "http://127.0.0.1:1",
@@ -196,14 +196,10 @@ describe("ManagedReplyEngine", () => {
     assert.equal(status.engineId, "stub");
     assert.ok(status.lastError);
 
-    const text = await engine.generate({
-      chatId: "z@s.whatsapp.net",
-      systemPrompt: defaultSystemPrompt(),
-      turns: [],
-      contextString: "",
-      latestUserText: "teste fallback",
-    });
-    assert.match(text, /stub PT-BR/);
+    await assert.rejects(engine.generate({
+      chatId: "z@s.whatsapp.net", systemPrompt: defaultSystemPrompt(), turns: [],
+      contextString: "", latestUserText: "teste fallback",
+    }), /Qwen não está pronto/);
   });
 
   it("uses mlx when mock service is ready", async () => {
@@ -255,4 +251,17 @@ describe("ManagedReplyEngine", () => {
       await mock.close();
     }
   });
+  it("never falls back to a demonstration after an auto-mode generation failure", async () => {
+    const mock = await startMockMlxServer({ failGenerate: true });
+    try {
+      const engine = new ManagedReplyEngine({ mode: "auto", baseUrl: mock.url });
+      await engine.refresh();
+      await assert.rejects(engine.generate({
+        chatId: "test", systemPrompt: defaultSystemPrompt(), turns: [], contextString: "", latestUserText: "oi",
+      }), /modelo ausente/);
+      assert.ok(engine.getStatus().lastError);
+      assert.equal(engine.getStatus().state, "error");
+    } finally { await mock.close(); }
+  });
+
 });
