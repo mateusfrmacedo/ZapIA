@@ -20,7 +20,7 @@ mkdir -p "$APP/Contents/Helpers" "$RESOURCES/bridge"
 if lipo -info "$NODE" | grep -q 'Architectures in the fat file'; then
   lipo "$NODE" -thin arm64 -output "$APP/Contents/Helpers/node"
 else
-  lipo -verify_arch arm64 "$NODE"
+  lipo "$NODE" -verify_arch arm64
   cp "$NODE" "$APP/Contents/Helpers/node"
 fi
 chmod +x "$APP/Contents/Helpers/node"
