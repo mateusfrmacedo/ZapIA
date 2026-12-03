@@ -1,0 +1,58 @@
+name: Publicar pacote Mac já testado
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Execução bem-sucedida de ZapIA para Mac
+        required: true
+        type: string
+      tag:
+        description: Versão que receberá os instaladores
+        required: true
+        default: v0.5.0
+        type: string
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN_ID: ${{ inputs.run_id }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verificar origem e equivalência do código
+        shell: bash
+        run: |
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          run="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID")"
+          test "$(jq -r .conclusion <<< "$run")" = success
+          test "$(jq -r .path <<< "$run")" = .github/workflows/release-mac.yml
+          source_sha="$(jq -r .head_sha <<< "$run")"
+          [[ "$source_sha" =~ ^[0-9a-f]{40}$ ]]
+          git fetch origin "$source_sha"
+          # A documentação pode mudar; o app, dependências e scripts precisam ser idênticos.
+          git diff --exit-code "$TAG" "$source_sha" -- . ':!README.md' ':!docs/**'
+      - name: Recuperar instaladores testados
+        run: |
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" \
+            --name ZapIA-apple-silicon --dir installers
+          test -s installers/ZapIA-apple-silicon.dmg
+          test -s installers/ZapIA-apple-silicon.zip
+      - name: Publicar DMG e ZIP
+        run: |
+          gh release upload "$TAG" \
+            installers/ZapIA-apple-silicon.dmg \
+            installers/ZapIA-apple-silicon.zip --clobber
+          git show "$TAG:docs/releases/0.5.0.md" > release-notes.md
+          gh release edit "$TAG" --draft=false --prerelease=false --latest \
+            --notes-file release-notes.md
