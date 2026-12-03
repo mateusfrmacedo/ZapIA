@@ -2,7 +2,7 @@ import { AppleReplyEngine, APPLE_MODEL, APPLE_MODEL_ID } from "./appleEngine.js"
 import { ManagedReplyEngine, type EngineMode } from "./mlxEngine.js";
 import { preparePersonaRequest, profileNameReply, isProfileFactQuestion, forbidsEmoji, removeEmoji } from "./persona.js";
 import { stripServiceOffers } from "./conversationStyle.js";
-import { defaultModelId } from "./models.js";
+import { defaultModelId, findModel } from "./models.js";
 import type { ModelStatus } from "../protocol/types.js";
 import type { ReplyEngine, ReplyRequest } from "./replyEngine.js";
 
@@ -25,7 +25,9 @@ export class SelectableReplyEngine implements ReplyEngine {
     const selected = this.modelId === APPLE_MODEL_ID ? this.apple.getStatus() : this.mlx.getStatus();
     const mlxModels = this.mlx.getStatus().availableModels.filter((m) => m.id !== APPLE_MODEL_ID);
     const pending = this.preparation?.modelId === this.modelId ? this.preparation : null;
-    return { ...selected, ...(pending ? {
+    return { ...selected, modelId: this.modelId,
+      modelLabel: this.modelId === APPLE_MODEL_ID ? APPLE_MODEL.label : findModel(this.modelId)?.label ?? selected.modelLabel,
+      ...(pending ? {
       backend: "mlx" as const, engineId: `mlx:${this.modelId}`,
       state: pending.error ? "error" as const : "loading" as const,
       memoryNote: pending.message, lastError: pending.error ? pending.message : null,
