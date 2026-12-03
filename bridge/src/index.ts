@@ -32,6 +32,8 @@ import { defaultModelId } from "./pipeline/models.js";
 import { ComfyImageEngine, type DownloadImage } from "./images/comfyImageEngine.js";
 import type { ModelStatus, PipelineConfigureParams } from "./protocol/types.js";
 
+import { StickerService, botCommand, type DownloadSticker } from "./stickers/service.js";
+
 function defaultAuthDir(): string {
   if (process.platform === "darwin") {
     return path.join(
@@ -171,11 +173,24 @@ const imageEngine = comfyPort ? new ComfyImageEngine(
 
 const pipeline = new MessagePipeline(
   {
-    routeReply: (msg) => automation.reply(msg, listChats().find(c=>c.id===msg.chatId)?.name ?? ""),
+    routeReply: (msg) => botCommand(msg.text) && automation.canReply(msg.chatId) ? undefined : automation.reply(msg, listChats().find(c=>c.id===msg.chatId)?.name ?? ""),
     onManualMessage: (msg) => automation.manual(msg),
     store: messageStore,
     engine: replyEngine,
     sendText: sendMessage,
+    stickers: {
+      engine: new StickerService(),
+      send: async (chatId, sticker, animated) => {
+        if (session) return session.sendSticker(chatId, sticker, animated);
+        if (stubWa) return { messageId: `stub-sticker-${randomUUID()}` };
+        throw new Error("WhatsApp not connected");
+      },
+      sendAudio: async (chatId, audio) => {
+        if (session) return session.sendAudio(chatId, audio);
+        if (stubWa) return { messageId: `stub-audio-${randomUUID()}` };
+        throw new Error("WhatsApp not connected");
+      },
+    },
     images: imageEngine && {
       engine: imageEngine,
       send: async (chatId, image) => {
@@ -344,14 +359,15 @@ pipeline.on("activity", (activity) => {
 
 function wireSession(s: WhatsAppSession): WhatsAppSession {
   s.on("status", (status: SessionStatus) => {
+    if (status.state !== "connected") pipeline.cancelPending();
     rpc.notify("session.status", status);
   });
   s.on("qr", (qr: string | null) => {
     rpc.notify("qr.update", { qr });
   });
-  s.on("inbound", (msg: InboundMessage, downloadImage?: DownloadImage) => {
+  s.on("inbound", (msg: InboundMessage, downloadImage?: DownloadImage, downloadSticker?: DownloadSticker) => {
     rpc.notify("messages.inbound", msg);
-    pipeline.handleInbound(msg, { isGroup: isGroupChat(msg.chatId), downloadImage });
+    pipeline.handleInbound(msg, { isGroup: isGroupChat(msg.chatId), downloadImage, downloadSticker });
   });
   s.on("chats", (chats: Chat[]) => {
     rpc.notify("chats.updated", { chats });

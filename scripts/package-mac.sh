@@ -29,6 +29,9 @@ rm -f "$RESOURCES/bridge-root.txt"
 cp "$ROOT/bridge/package.json" "$ROOT/bridge/package-lock.json" "$RESOURCES/bridge/"
 ditto "$ROOT/bridge/dist" "$RESOURCES/bridge/dist"
 (cd "$RESOURCES/bridge" && npm ci --omit=dev)
+# Preserve attribution and sign the bundled conversion tools for distribution.
+cp "$ROOT/THIRD_PARTY_NOTICES.md" "$RESOURCES/THIRD_PARTY_NOTICES.md"
+find "$RESOURCES/bridge/node_modules" -type f \( -name ffmpeg -o -name ffprobe \) -exec codesign --force --sign - {} \;
 # Include the inference service sources for optional MLX setup; weights are downloaded separately.
 ditto --norsrc "$ROOT/mlx-service" "$RESOURCES/mlx-service"
 rm -rf "$RESOURCES/mlx-service/.venv" "$RESOURCES/mlx-service/__pycache__"

@@ -2,7 +2,7 @@
   "name": "zapia-bridge",
   "version": "0.4.1",
   "private": true,
-  "description": "ZapIA WhatsApp sidecar \u2014 Baileys + pipeline + MLX ReplyEngine over Unix socket",
+  "description": "ZapIA WhatsApp sidecar — Baileys + pipeline + MLX ReplyEngine over Unix socket",
   "type": "module",
   "main": "dist/index.js",
   "scripts": {
@@ -19,7 +19,9 @@
     "node": ">=22.13.0"
   },
   "dependencies": {
+    "@ffprobe-installer/ffprobe": "^2.1.2",
     "@whiskeysockets/baileys": "^6.7.18",
+    "ffmpeg-static": "^5.3.0",
     "pino": "^9.6.0",
     "qrcode-terminal": "^0.12.0"
   },

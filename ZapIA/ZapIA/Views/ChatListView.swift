@@ -22,7 +22,7 @@ struct ChatListView: View {
         let chats = visibleChats
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text("Chats")
+                Text("Conversas")
                     .font(.largeTitle.weight(.semibold))
                 Spacer()
                 Toggle("Ocultar grupos", isOn: $filterGroups)
@@ -37,10 +37,15 @@ struct ChatListView: View {
             .padding([.horizontal, .top], 28)
             .padding(.bottom, 12)
 
-            Text("Escolha as conversas que podem receber respostas automáticas. O controle geral fica em Status.")
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 28)
-                .padding(.bottom, 8)
+            HStack {
+                Text("\(store.selectedChatIDs.count) ativas").foregroundStyle(.secondary)
+                Spacer()
+                Toggle("Respostas e comandos", isOn: Binding(
+                    get: { store.autoReplyEnabled },
+                    set: { value in Task { await bridge.setGlobalAutoReplyEnabled(value) } }
+                )).toggleStyle(.switch).disabled(!bridge.isConnected)
+            }
+            .padding(.horizontal, 28).padding(.bottom, 16)
 
             TextField("Buscar por nome ou número", text: $query)
                 .textFieldStyle(.roundedBorder)
@@ -51,14 +56,14 @@ struct ChatListView: View {
                 ContentUnavailableView(
                     "ZapIA desconectado",
                     systemImage: "antenna.radiowaves.left.and.right",
-                    description: Text("Abra Status para conectar o ZapIA.")
+                    description: Text("Conecte o WhatsApp em Início.")
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if bridge.sessionStatus.state != .connected && bridge.chats.isEmpty {
                 ContentUnavailableView(
                     "WhatsApp desconectado",
                     systemImage: "qrcode",
-                    description: Text("Abra Parear e escaneie o código QR com o WhatsApp.")
+                    description: Text("Escaneie o QR em Início.")
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if bridge.chats.isEmpty {
@@ -86,14 +91,18 @@ struct ChatListView: View {
                 List {
                     ForEach(chats) { chat in
                         HStack(alignment: .center, spacing: 12) {
+                            Image(systemName: chat.isGroup ? "person.2.fill" : "person.fill")
+                                .font(.body).foregroundStyle(Color.accentColor)
+                                .frame(width: 40, height: 40)
+                                .background(Color.accentColor.opacity(0.08), in: Circle())
                             VStack(alignment: .leading, spacing: 4) {
                                 HStack {
                                     Text(chat.name)
                                         .font(.headline)
                                         .lineLimit(1)
-                                        .help(chat.name)
+                                        .help("\(chat.name) · \(chat.id)")
                                     if chat.isGroup {
-                                        Text("grupo")
+                                        Text("Grupo · indisponível")
                                             .font(.caption2)
                                             .padding(.horizontal, 6)
                                             .padding(.vertical, 2)
@@ -107,10 +116,6 @@ struct ChatListView: View {
                                         .foregroundStyle(.secondary)
                                         .lineLimit(1)
                                 }
-                                Text(chat.id)
-                                    .font(.caption2.monospaced())
-                                    .foregroundStyle(.tertiary)
-                                    .textSelection(.enabled)
                             }
                             Spacer()
                             Toggle(
@@ -123,14 +128,16 @@ struct ChatListView: View {
                                 )
                             )
                             .labelsHidden()
+                            .disabled(chat.isGroup || !bridge.isConnected)
                             .toggleStyle(.switch)
                             .help("Respostas automáticas nesta conversa")
                         }
-                        .padding(.vertical, 4)
+                        .padding(.vertical, 8)
                     }
                 }
                 .listStyle(.inset)
             }
         }
+        .navigationTitle("Conversas")
     }
 }

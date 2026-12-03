@@ -4,7 +4,7 @@
 
 # ZapIA
 
-**WhatsApp com IA local, menus programados e atendimento humano em um único app para Mac.**
+**WhatsApp com IA local, figurinhas, menus programados e atendimento humano em um único app para Mac.**
 
 [**Baixar ZapIA 0.4.1 para Mac Apple Silicon (.dmg)**](https://github.com/mateusfrmacedo/ZapIA/releases/download/v0.4.1/ZapIA-apple-silicon.dmg) · [Versões e notas de lançamento](https://github.com/mateusfrmacedo/ZapIA/releases/latest)
 
@@ -17,7 +17,7 @@ App nativo **macOS** (Apple Silicon) que conecta sua conta WhatsApp pessoal via 
 
 ## O aplicativo
 
-Capturas reais do ZapIA em modo demonstração, com dados fictícios e WhatsApp simulado.
+Capturas da interface anterior do ZapIA em modo demonstração, com dados fictícios e WhatsApp simulado. A interface atual segue [DESIGN.md](DESIGN.md).
 
 **Atendimento: modo híbrido, saudação e expediente**
 
@@ -49,10 +49,10 @@ Na seção **Atendimento**, escolha e salve um dos modos:
 A tela permite cadastrar, editar, ativar e excluir respostas, sub-respostas e
 atendentes; definir expediente por dia (incluindo virada da meia-noite), saudação
 com `{saudacao}` e `{nome}`, aviso global e comunicados para até 30 contatos.
-**Salvar atendimento** aplica as alterações. O expediente e a saudação se aplicam
+**Salvar** aplica as alterações. O expediente e a saudação se aplicam
 aos modos de menu; as pausas de atendimento humano valem para todos os modos.
 
-Todos os modos respeitam o **auto-reply global** e a seleção de **Chats**. Para
+Todos os modos respeitam o **auto-reply global** e a seleção de **Conversas**. Para
 responder a alguém, selecione a conversa e ative o controle global. Mensagens de
 sincronização anteriores à abertura do bridge não recebem resposta automática.
 
@@ -62,7 +62,7 @@ Ao selecionar atendimento humano, a conversa pausa até uma mensagem sua com
 pausas sobrevivem ao reinício do app e a alterações de configuração.
 Os comunicados exigem autorização dos contatos, mostram uma confirmação com o
 texto e os destinatários, retornam falhas por número e pausam as respostas
-automáticas dos destinatários. Eles não exigem selecionar os contatos em Chats.
+automáticas dos destinatários. Eles não exigem selecionar os contatos em Conversas.
 
 ### Migrar as instalações anteriores
 
@@ -75,7 +75,7 @@ automáticas dos destinatários. Eles não exigem selecionar os contatos em Chat
 - Para trazer o atendimento do BotChat, abra **Atendimento → Importar do BotChat…**
   e selecione o `config.json` da instalação anterior (normalmente em
   `~/Library/Application Support/BotChat/`). Revise o resultado e clique em
-  **Salvar atendimento**. O formato antigo `respostas.json` também é aceito.
+  **Salvar**. O formato antigo `respostas.json` também é aceito.
   A importação substitui a configuração de atendimento atual apenas ao salvar.
 - A sessão Chromium do BotChat não é compatível com Baileys: pareie novamente pelo
   QR do ZapIA. Os arquivos e a sessão antigos do BotChat permanecem intactos.
@@ -101,12 +101,52 @@ open ZapIA/ZapIA.xcodeproj
 ```
 
 1. Scheme **ZapIA** → destino **My Mac** → **Run** (▶).
-2. Em **Parear**: aceite o aviso de risco ToS.
+2. Em **Início**: aceite o aviso de risco ToS.
 3. O app **inicia o bridge Node sozinho** (sem Terminal separado), escuta `$TMPDIR/zapia-bridge.sock` com `ZAPIA_TOKEN=dev-token-change-me`, e mostra o **QR grande** assim que o Baileys emitir `qr.update`.
 4. No telefone: WhatsApp → Aparelhos conectados → Conectar um aparelho → escaneie.
 5. Status vira **Conectado**; o QR desaparece.
 
 Não precisa abrir outro Terminal para o bridge. Se o bridge já estiver rodando (`npm run serve`), o app só conecta no socket.
+
+## Figurinhas — integração com FigurinhaZap
+
+O ZapIA usa o conversor do [FigurinhaZap](https://github.com/mateusfrmacedo/figurinhaZap)
+na mesma sessão do WhatsApp. A tela **Início** reúne QR, conexão e ativação;
+**Comandos** mostra as instruções de uso. A navegação tem Início, Conversas, Atendimento, Comandos e Ajustes.
+Diagnóstico e atividade ficam em **Ajustes → Avançado**.
+
+1. Conecte o WhatsApp em **Início**.
+2. Ative as conversas desejadas em **Conversas** e ligue **Ativar respostas e comandos**.
+3. Envie uma foto ou vídeo com a legenda **figurinha**. Também é possível responder
+   a uma foto ou vídeo com **figurinha**.
+
+| Comando | Resultado |
+|---|---|
+| `figurinha` | Foto em WebP estático; vídeo em figurinha animada, sem som |
+| `figurinha !audio-separado` | Figurinha e áudio do vídeo em mensagens separadas |
+| `comandos` ou `ajuda` | Lista de comandos no WhatsApp |
+| `menu` ou `voltar` | Opções do atendimento programado |
+| `/imagem descrição` | Geração de imagem com ComfyUI configurado |
+| `/editar descrição` | Edição de uma foto respondida, com ComfyUI configurado |
+
+Fotos e vídeos sem o comando não são convertidos. Não há associação automática
+entre uma mídia e um comando enviado depois: use a legenda ou a função **Responder**.
+Vídeos devem ter até **7 segundos**, arquivos até **20 MB**. A duração real é
+verificada pelo FFprobe. Mídias de visualização única não são convertidas.
+Os comandos respeitam a seleção de conversas, o controle global, a permissão de
+grupos e as pausas de atendimento humano. Funcionam nos três modos de atendimento,
+sem carregar um modelo de IA. A fila global aceita até 10 conversões e processa
+uma por vez. O som pode ser enviado como áudio separado; o formato de som nativo
+experimental do FigurinhaZap não é utilizado nesta integração.
+
+FFmpeg e FFprobe são instalados com as dependências do bridge e incluídos pelo
+empacotamento do Mac. Para usar outras instalações, configure `ZAPIA_FFMPEG_PATH`
+e `ZAPIA_FFPROBE_PATH`. Não é necessário instalar outro bot nem copiar sua sessão;
+feche o FigurinhaZap se estiver usando a mesma conta.
+
+A integração está no código-fonte; os links da versão 0.4.1 acima continuam apontando
+para a versão anterior. Gere um novo app com `./scripts/run-mac.sh` ou um instalador
+com `./scripts/package-mac.sh` no Mac. Créditos: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## Criar e editar imagens pelo WhatsApp
 
@@ -135,7 +175,7 @@ avaliação não comerciais. [Ficha e licença do modelo](https://huggingface.co
    ZAPIA_COMFYUI_PORT=8188 ./scripts/run-mac.sh
    ```
 
-5. No ZapIA, habilite o auto-reply global e selecione a conversa em **Chats**.
+5. No ZapIA, habilite o auto-reply global e selecione a conversa em **Conversas**.
    No modo **Inteligência artificial**, peça a imagem a partir do outro número
    dessa conversa. No modo **Menu + IA**, o recurso funciona quando a mensagem é
    encaminhada à IA.
@@ -372,7 +412,7 @@ scripts/run-mac.sh     # npm install bridge + open/build/launch
 
 ## Fluxo depois do QR
 
-1. Em **Chats**: ligue auto-reply só nos JIDs desejados.
+1. Em **Conversas**: ligue auto-reply só nos JIDs desejados.
 2. Em **Ajustes / Status**: escolha o modelo, **Reload pesos**, ligue o kill switch global.
 3. (Opcional) suba o `mlx-service` para respostas reais; sem ele o motor cai no stub PT-BR.
 4. Receba texto num chat selecionado → debounce → MLX (ou stub) → envio via Baileys.
