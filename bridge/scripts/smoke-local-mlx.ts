@@ -12,7 +12,7 @@ assert.equal(process.arch, "arm64");
 const dataDir = await mkdtemp(path.join(os.tmpdir(), "zapia-real-mlx-"));
 const runtime = new MlxRuntime({
   sourceDir: path.join(app, "Contents/Resources/mlx-service"), dataDir,
-  python: path.join(app, "Contents/Helpers/python/bin/python3.12"),
+  python: path.join(app, "Contents/Resources/python/bin/python3.12"),
   pythonPath: path.join(app, "Contents/Resources/mlx-packages"),
   baseUrl: "http://127.0.0.1:8743",
   environment: { ZAPIA_MLX_MOCK: "0" },

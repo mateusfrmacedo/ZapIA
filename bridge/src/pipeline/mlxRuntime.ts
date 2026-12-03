@@ -52,7 +52,7 @@ export class MlxRuntime {
     }
     const script = path.join(this.options.sourceDir, "server.py");
     if (!fs.existsSync(script)) throw new Error("Os arquivos do Qwen não foram encontrados no aplicativo.");
-    const bundledPython = path.join(path.dirname(process.execPath), "python", "bin", "python3.12");
+    const bundledPython = path.join(this.options.sourceDir, "..", "python", "bin", "python3.12");
     const developmentPython = path.join(this.options.sourceDir, ".venv", "bin", "python");
     const python = this.options.python ?? (fs.existsSync(bundledPython) ? bundledPython : developmentPython);
     if (!fs.existsSync(python)) throw new Error("Python/MLX ausente. Reinstale a versão completa do ZapIA ou configure mlx-service no checkout.");

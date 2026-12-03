@@ -40,8 +40,10 @@ fi
 UV_PYTHON_INSTALL_DIR="$STAGE/python-download" uv python install 3.12
 PYTHON="$(UV_PYTHON_INSTALL_DIR="$STAGE/python-download" uv python find --managed-python 3.12)"
 PYTHON_PREFIX="$(cd "$(dirname "$PYTHON")/.." && pwd)"
-ditto "$PYTHON_PREFIX" "$APP/Contents/Helpers/python"
-uv pip install --python "$APP/Contents/Helpers/python/bin/python3.12" \
+ditto "$PYTHON_PREFIX" "$RESOURCES/python"
+# Headers and build metadata are not needed by the bundled inference runtime.
+rm -rf "$RESOURCES/python/include" "$RESOURCES/python/share" "$RESOURCES/python/lib/pkgconfig"
+uv pip install --python "$RESOURCES/python/bin/python3.12" \
   --target "$RESOURCES/mlx-packages" -r "$ROOT/mlx-service/requirements.txt"
 rm -rf "$STAGE/python-download"
 # Include the inference service sources; weights stay in Application Support, outside the app.
@@ -49,8 +51,8 @@ ditto --norsrc "$ROOT/mlx-service" "$RESOURCES/mlx-service"
 rm -rf "$RESOURCES/mlx-service/.venv" "$RESOURCES/mlx-service/__pycache__"
 # Ad-hoc signature supports local testing. Public distribution requires Developer ID + notarization.
 xattr -cr "$APP"
-find "$APP/Contents/Helpers/python" "$RESOURCES/mlx-packages" -type f \( -name '*.so' -o -name '*.dylib' \) -exec codesign --force --sign - {} \;
-codesign --force --sign - "$APP/Contents/Helpers/python/bin/python3.12"
+find "$RESOURCES/python" "$RESOURCES/mlx-packages" -type f \( -name '*.so' -o -name '*.dylib' \) -exec codesign --force --sign - {} \;
+codesign --force --sign - "$RESOURCES/python/bin/python3.12"
 codesign --force --sign - "$APP/Contents/Helpers/node"
 codesign --force --sign - "$APP/Contents/Helpers/zapia-apple-engine"
 codesign --force --deep --sign - "$APP"
