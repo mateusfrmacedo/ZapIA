@@ -145,3 +145,29 @@ it("passes image references from captions and quoted photos to the pipeline", as
   }
   assert.equal(incoming[2]?.[1], undefined);
 });
+
+it("provides sticker downloads for captions and replies, excluding view-once media", async t => {
+  const { session, sockets } = setup(t);
+  await session.start();
+  const ev = sockets[0]!.ev;
+  ev.emit("connection.update", { connection: "open" });
+  const incoming: WhatsAppSessionEvents["inbound"][] = [];
+  session.on("inbound", (...args) => incoming.push(args));
+  const photo = { caption: "figurinha", fileLength: 21 * 1024 * 1024 };
+  const video = { caption: "figurinha", seconds: 8 };
+  const contents = [
+    { imageMessage: photo },
+    { videoMessage: video },
+    { extendedTextMessage: { text: "figurinha", contextInfo: { quotedMessage: { videoMessage: video } } } },
+    { extendedTextMessage: { text: "figurinha", contextInfo: { quotedMessage: { imageMessage: { ...photo, viewOnce: true } } } } },
+    { ephemeralMessage: { message: { viewOnceMessageV2: { message: { imageMessage: photo } } } } },
+    { extendedTextMessage: { text: "figurinha", contextInfo: { quotedMessage: { viewOnceMessageV2: { message: { videoMessage: video } } } } } },
+  ];
+  ev.emit("messages.upsert", { type: "notify", messages: contents.map((message, i) => ({ key: { remoteJid: "test@s.whatsapp.net", id: `sticker-${i}` }, messageTimestamp: Math.floor(Date.now() / 1000), message })) });
+  assert.equal(incoming.length, 6);
+  for (let i = 0; i < 3; i++) {
+    assert.ok(incoming[i]![2]);
+    await assert.rejects(incoming[i]![2]!(), i === 0 ? /limite/ : /7 segundos/);
+  }
+  for (let i = 3; i < 6; i++) assert.equal(incoming[i]![2], undefined);
+});

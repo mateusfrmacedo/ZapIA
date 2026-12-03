@@ -20,7 +20,7 @@ mkdir -p "$APP/Contents/Helpers" "$RESOURCES/bridge"
 if lipo -info "$NODE" | grep -q 'Architectures in the fat file'; then
   lipo "$NODE" -thin arm64 -output "$APP/Contents/Helpers/node"
 else
-  lipo -verify_arch arm64 "$NODE"
+  lipo "$NODE" -verify_arch arm64
   cp "$NODE" "$APP/Contents/Helpers/node"
 fi
 chmod +x "$APP/Contents/Helpers/node"
@@ -29,6 +29,9 @@ rm -f "$RESOURCES/bridge-root.txt"
 cp "$ROOT/bridge/package.json" "$ROOT/bridge/package-lock.json" "$RESOURCES/bridge/"
 ditto "$ROOT/bridge/dist" "$RESOURCES/bridge/dist"
 (cd "$RESOURCES/bridge" && npm ci --omit=dev)
+# Preserve attribution and sign the bundled conversion tools for distribution.
+cp "$ROOT/THIRD_PARTY_NOTICES.md" "$RESOURCES/THIRD_PARTY_NOTICES.md"
+find "$RESOURCES/bridge/node_modules" -type f \( -name ffmpeg -o -name ffprobe \) -exec codesign --force --sign - {} \;
 # Include the inference service sources for optional MLX setup; weights are downloaded separately.
 ditto --norsrc "$ROOT/mlx-service" "$RESOURCES/mlx-service"
 rm -rf "$RESOURCES/mlx-service/.venv" "$RESOURCES/mlx-service/__pycache__"
@@ -43,8 +46,8 @@ cat > "$STAGE/LEIA-ME.txt" <<'TEXT'
 ZapIA — macOS 14+ / Apple Silicon
 
 Arraste ZapIA para Aplicativos e abra o app. Node e bridge já estão incluídos.
-Em Parear, leia o aviso e escaneie o QR pelo WhatsApp > Aparelhos conectados.
-O auto-reply inicia desligado; selecione as conversas e configure o modelo antes de ativar.
+Em Início, leia o aviso e escaneie o QR pelo WhatsApp > Aparelhos conectados.
+Ative Respostas e comandos e escolha as Conversas. Figurinhas não exigem modelo de IA.
 
 Esta versão de teste tem assinatura ad-hoc e não é notarizada pela Apple.
 Em outro Mac, o sistema pode exigir aprovação em Ajustes do Sistema > Privacidade e Segurança.

@@ -8,6 +8,7 @@
 import makeWASocket, {
   DisconnectReason,
   downloadMediaMessage,
+  downloadContentFromMessage,
   fetchLatestBaileysVersion,
   makeCacheableSignalKeyStore,
   normalizeMessageContent,
@@ -24,12 +25,14 @@ import path from "node:path";
 import type { Chat, InboundMessage, SessionMe, SessionStatus } from "../protocol/types.js";
 import { maxReferenceBytes, type DownloadImage } from "../images/comfyImageEngine.js";
 
+import { collectMedia, MAX_MEDIA_BYTES, type DownloadSticker } from "../stickers/service.js";
+
 const log = pino({ level: process.env.ZAPIA_LOG_LEVEL ?? "info" });
 
 export type WhatsAppSessionEvents = {
   status: [SessionStatus];
   qr: [string | null];
-  inbound: [InboundMessage, DownloadImage?];
+  inbound: [InboundMessage, DownloadImage?, DownloadSticker?];
   chats: [Chat[]];
 };
 
@@ -121,6 +124,14 @@ export class WhatsAppSession extends EventEmitter {
 
   async sendImage(chatId: string, image: Buffer): Promise<{ messageId: string }> {
     return this.sendContent(chatId, { image, mimetype: "image/png" });
+  }
+
+  async sendSticker(chatId: string, sticker: Buffer, animated: boolean): Promise<{ messageId: string }> {
+    return this.sendContent(chatId, { sticker, isAnimated: animated });
+  }
+
+  async sendAudio(chatId: string, audio: Buffer): Promise<{ messageId: string }> {
+    return this.sendContent(chatId, { audio, mimetype: "audio/ogg; codecs=opus", ptt: false });
   }
 
   private async sendContent(chatId: string, content: AnyMessageContent): Promise<{ messageId: string }> {
@@ -465,8 +476,25 @@ export class WhatsAppSession extends EventEmitter {
     };
     // Cache history for the UI, but never automate historical sync/backlog.
     if (live && this.readyAt > 0 && timestamp >= this.readyAt - 1000) {
-      this.emit("inbound", inbound, fromMe ? undefined : this.imageDownload(msg));
+      this.emit("inbound", inbound, fromMe ? undefined : this.imageDownload(msg), fromMe ? undefined : this.stickerDownload(msg));
     }
+  }
+
+  private stickerDownload(msg: WAMessage): DownloadSticker | undefined {
+    const content = visibleContent(msg.message);
+    const quoted = visibleContent(content?.extendedTextMessage?.contextInfo?.quotedMessage);
+    const source = content?.imageMessage || content?.videoMessage ? content : quoted;
+    const media = source?.imageMessage ?? source?.videoMessage;
+    if (!media || media.viewOnce) return;
+    const type = source?.imageMessage ? "image" : "video";
+    const sock = this.sock;
+    return async () => {
+      if (sock !== this.sock || this.status.state !== "connected") throw new Error("Conexão encerrada");
+      if (Number(media.fileLength) > MAX_MEDIA_BYTES) throw new Error("Arquivo acima do limite");
+      if (type === "video" && Number(source?.videoMessage?.seconds) > 7) throw new Error("O vídeo tem mais de 7 segundos. Corte para no máximo 7 segundos e envie novamente.");
+      const stream = await downloadContentFromMessage(media, type, { options: { signal: AbortSignal.timeout(30_000) } });
+      return { bytes: await collectMedia(stream, MAX_MEDIA_BYTES), type };
+    };
   }
 
   private imageDownload(msg: WAMessage): DownloadImage | undefined {
@@ -528,4 +556,16 @@ function extractText(msg: WAMessage): string | null {
   if (m.imageMessage?.caption) return m.imageMessage.caption;
   if (m.videoMessage?.caption) return m.videoMessage.caption;
   return null;
+}
+
+// Não abrir mensagens de visualização única, mesmo dentro de wrappers temporários.
+function visibleContent(message: WAMessage["message"]): WAMessage["message"] {
+  let cursor = message;
+  for (let i = 0; cursor && i < 10; i++) {
+    if (cursor.viewOnceMessage || cursor.viewOnceMessageV2 || cursor.viewOnceMessageV2Extension) return;
+    const next = cursor.ephemeralMessage?.message || cursor.documentWithCaptionMessage?.message;
+    if (!next) return cursor;
+    cursor = next;
+  }
+  return undefined;
 }

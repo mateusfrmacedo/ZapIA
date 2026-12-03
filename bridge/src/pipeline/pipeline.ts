@@ -23,8 +23,10 @@ import {
   type ReplyEngine,
 } from "./replyEngine.js";
 
+import { botCommand, type DownloadSticker, type StickerService } from "../stickers/service.js";
+
 export type SendTextFn = (chatId: string, text: string) => Promise<{ messageId: string }>;
-type PendingMessage = InboundMessage & { downloadImage?: DownloadImage };
+type PendingMessage = InboundMessage & { downloadImage?: DownloadImage; downloadSticker?: DownloadSticker };
 
 export type PipelineDeps = {
   routeReply?: (msg: InboundMessage) => string | null | undefined;
@@ -35,6 +37,11 @@ export type PipelineDeps = {
   images?: {
     engine: Pick<ComfyImageEngine, "reply">;
     send: (chatId: string, image: Buffer) => Promise<{ messageId: string }>;
+  };
+  stickers?: {
+    engine: Pick<StickerService, "reply">;
+    send: (chatId: string, sticker: Buffer, animated: boolean) => Promise<{ messageId: string }>;
+    sendAudio: (chatId: string, audio: Buffer) => Promise<{ messageId: string }>;
   };
   /** Returns whether chatId is in the selected auto-reply set. */
   isSelected: (chatId: string) => boolean;
@@ -59,6 +66,7 @@ export class MessagePipeline extends EventEmitter {
   private store: MessageStore;
   private engine: ReplyEngine;
   private sendText: SendTextFn;
+  private stickers?: PipelineDeps["stickers"];
   private images?: PipelineDeps["images"];
   private isSelected: (chatId: string) => boolean;
   private selectedCountFn: () => number;
@@ -92,6 +100,7 @@ export class MessagePipeline extends EventEmitter {
     this.engine = deps.engine;
     this.sendText = deps.sendText;
     this.images = deps.images;
+    this.stickers = deps.stickers;
     this.isSelected = deps.isSelected;
     this.selectedCountFn = deps.selectedCount;
     this.isGroupFn = deps.isGroup;
@@ -181,7 +190,7 @@ export class MessagePipeline extends EventEmitter {
    * Handle an inbound WhatsApp text message (or simulated).
    * Always persists + emits activity; may schedule an auto-reply.
    */
-  handleInbound(msg: InboundMessage, meta?: { isGroup?: boolean; downloadImage?: DownloadImage }): void {
+  handleInbound(msg: InboundMessage, meta?: { isGroup?: boolean; downloadImage?: DownloadImage; downloadSticker?: DownloadSticker }): void {
     // WhatsApp can replay messages after reconnect; persisted IDs survive bridge restarts.
     if (this.store.has(msg.chatId, msg.messageId)) return;
     this.store.upsert({
@@ -246,7 +255,7 @@ export class MessagePipeline extends EventEmitter {
       return;
     }
 
-    this.scheduleReply({ ...msg, downloadImage: meta?.downloadImage });
+    this.scheduleReply({ ...msg, downloadImage: meta?.downloadImage, downloadSticker: meta?.downloadSticker });
   }
 
   cancelPending(): void { this.clearDebounces(); }
@@ -357,9 +366,11 @@ export class MessagePipeline extends EventEmitter {
 
       const routed = this.routeReply?.(msg);
       if (routed === null) return;
-      const request = this.images && routed === undefined ? imageRequest(msg.text, Boolean(msg.downloadImage)) : undefined;
+      const sticker = this.stickers && routed === undefined && botCommand(msg.text)
+        ? await this.stickers.engine.reply(msg.text, isCurrent, msg.downloadSticker) : undefined;
+      const request = !sticker && this.images && routed === undefined ? imageRequest(msg.text, Boolean(msg.downloadImage)) : undefined;
       const media = request && this.images ? await this.images.engine.reply(request, isCurrent, msg.downloadImage) : undefined;
-      const reply = (media ? ("image" in media ? media.description : media.text) : routed ??
+      const reply = (sticker ? ("sticker" in sticker ? sticker.description : sticker.text) : media ? ("image" in media ? media.description : media.text) : routed ??
         await this.engine.generate({
           chatId: msg.chatId,
           systemPrompt: this.systemPrompt,
@@ -387,10 +398,16 @@ export class MessagePipeline extends EventEmitter {
       this.setPhase("sending");
       this.emitStatus();
 
-      const { messageId } = media && "image" in media && this.images
+      const { messageId } = sticker && "sticker" in sticker && this.stickers
+        ? await this.stickers.send(msg.chatId, sticker.sticker, sticker.animated)
+        : media && "image" in media && this.images
         ? await this.images.send(msg.chatId, media.image)
         : await this.sendText(msg.chatId, reply);
       this.recordOutbound(msg.chatId, messageId, reply);
+      if (sticker && "sticker" in sticker && sticker.audio && this.stickers && isCurrent()) {
+        const audio = await this.stickers.sendAudio(msg.chatId, sticker.audio);
+        this.recordOutbound(msg.chatId, audio.messageId, "[Áudio da figurinha]");
+      }
       this.lastSentAt.set(msg.chatId, Date.now());
       this.lastError = null;
 
