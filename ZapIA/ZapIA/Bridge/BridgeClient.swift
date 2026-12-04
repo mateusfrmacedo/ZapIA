@@ -431,7 +431,9 @@ final class BridgeClient: ObservableObject {
                     debounceMs: store.debounceMs,
                     cooldownMs: store.cooldownMs,
                     contextSize: store.contextMessageCount,
-                    allowGroups: false,
+                    replyToAllIncoming: store.replyToAllIncoming,
+                    groupMentionsOnly: store.groupReplyMode == "mentions",
+                    allowGroups: store.groupReplyMode != "off",
                     systemPrompt: store.systemPromptPT,
                     modelId: store.preferredModelId
                 )
@@ -485,6 +487,33 @@ final class BridgeClient: ObservableObject {
         } catch {
             lastError = error.localizedDescription
         }
+    }
+
+    func setAllIncomingEnabled(_ enabled: Bool) async {
+        store?.replyToAllIncoming = enabled
+        if enabled { store?.autoReplyEnabled = true }
+        await syncResponseAudience()
+    }
+
+    func setGroupReplyMode(_ mode: String) async {
+        guard ["off", "mentions", "all"].contains(mode) else { return }
+        store?.groupReplyMode = mode
+        await syncResponseAudience()
+    }
+
+    private func syncResponseAudience() async {
+        guard let store else { return }
+        do {
+            pipelineStatus = try await request(
+                method: BridgeRPC.Method.pipelineConfigure,
+                params: PipelineConfigureParams(
+                    enabled: store.autoReplyEnabled,
+                    replyToAllIncoming: store.replyToAllIncoming,
+                    groupMentionsOnly: store.groupReplyMode == "mentions",
+                    allowGroups: store.groupReplyMode != "off"
+                )
+            )
+        } catch { lastError = error.localizedDescription }
     }
 
     func refreshPipelineStatus() async {
@@ -739,7 +768,8 @@ final class BridgeClient: ObservableObject {
     }
 
     func sendBroadcast(_ params: BroadcastParams) async throws -> BroadcastResult {
-        try await request(method: "broadcast.send", params: params, timeoutSeconds: 180)
+        let count = params.numeros.components(separatedBy: CharacterSet(charactersIn: "\n,;")).filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }.count
+        return try await request(method: "broadcast.send", params: params, timeoutSeconds: max(180, Double(count) * 62 + 60))
     }
 
     private func request<T: Decodable>(method: String, params: Encodable, timeoutSeconds: Double = 15) async throws -> T {

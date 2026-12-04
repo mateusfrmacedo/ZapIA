@@ -81,7 +81,8 @@ test('office hours include overnight shifts and inactive greeting stays silent',
 test('broadcast validates all recipients before sending and normalizes/deduplicates numbers',()=>{
   assert.deepEqual(broadcastRecipients('(11) 99999-9999; +55 11 99999-9999'),['5511999999999@s.whatsapp.net']);
   assert.throws(()=>broadcastRecipients('11999999999;invalid'));
-  assert.throws(()=>broadcastRecipients(Array(31).fill('11999999999').join(';')));
+  assert.equal(broadcastRecipients(Array.from({length: 100}, (_, i) => `1199999${String(i).padStart(4, '0')}`).join(';')).length,100);
+  assert.equal(broadcastRecipients(Array(31).fill('11999999999').join(';')).length,1);
   assert.throws(()=>broadcastRecipients(''));
 });
 

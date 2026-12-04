@@ -63,6 +63,8 @@ export type PipelineOptions = {
   cooldownMs?: number;
   contextSize?: number;
   allowGroups?: boolean;
+  replyToAllIncoming?: boolean;
+  groupMentionsOnly?: boolean;
   systemPrompt?: string;
   activityLimit?: number;
 };
@@ -79,7 +81,7 @@ export class MessagePipeline extends EventEmitter {
   private downloadChatEpochs = new Map<string, number>();
   private stickers?: PipelineDeps["stickers"];
   private images?: PipelineDeps["images"];
-  private isSelected: (chatId: string) => boolean;
+  private isManuallySelected: (chatId: string) => boolean;
   private selectedCountFn: () => number;
   private isGroupFn?: (chatId: string) => boolean;
 
@@ -88,6 +90,8 @@ export class MessagePipeline extends EventEmitter {
   private cooldownMs: number;
   private contextSize: number;
   private allowGroups: boolean;
+  private replyToAllIncoming: boolean;
+  private groupMentionsOnly: boolean;
   private systemPrompt: string;
   private activityLimit: number;
 
@@ -114,7 +118,7 @@ export class MessagePipeline extends EventEmitter {
     this.images = deps.images;
     this.stickers = deps.stickers;
     this.downloads = deps.downloads;
-    this.isSelected = deps.isSelected;
+    this.isManuallySelected = deps.isSelected;
     this.selectedCountFn = deps.selectedCount;
     this.isGroupFn = deps.isGroup;
 
@@ -123,8 +127,19 @@ export class MessagePipeline extends EventEmitter {
     this.cooldownMs = opts.cooldownMs ?? 0;
     this.contextSize = opts.contextSize ?? 12;
     this.allowGroups = opts.allowGroups ?? false;
+    this.replyToAllIncoming = opts.replyToAllIncoming ?? false;
+    this.groupMentionsOnly = opts.groupMentionsOnly ?? false;
     this.systemPrompt = (opts.systemPrompt ?? defaultSystemPrompt()).trim();
     this.activityLimit = opts.activityLimit ?? 80;
+  }
+
+  private isSelected(chatId: string): boolean {
+    return this.isManuallySelected(chatId) || (this.replyToAllIncoming && /@(s\.whatsapp\.net|lid|g\.us)$/.test(chatId));
+  }
+
+  private canReplyInGroup(msg: InboundMessage): boolean {
+    const group = this.isGroupFn?.(msg.chatId) ?? msg.chatId.endsWith("@g.us");
+    return !group || (this.allowGroups && (!this.groupMentionsOnly || msg.mentionsBot === true));
   }
 
   getStatus(): PipelineStatus {
@@ -137,6 +152,8 @@ export class MessagePipeline extends EventEmitter {
       cooldownMs: this.cooldownMs,
       contextSize: this.contextSize,
       allowGroups: this.allowGroups,
+      replyToAllIncoming: this.replyToAllIncoming,
+      groupMentionsOnly: this.groupMentionsOnly,
       selectedCount: this.selectedCountFn(),
       pendingChats: this.pendingLatest.size,
       lastActivityAt: this.lastActivityAt,
@@ -177,7 +194,14 @@ export class MessagePipeline extends EventEmitter {
     if (typeof params.contextSize === "number" && params.contextSize >= 1) {
       this.contextSize = Math.min(40, Math.floor(params.contextSize));
     }
-    if (typeof params.allowGroups === "boolean") this.allowGroups = params.allowGroups;
+    for (const key of ["allowGroups", "replyToAllIncoming", "groupMentionsOnly"] as const) {
+      const next = params[key];
+      if (typeof next === "boolean" && next !== this[key]) {
+        this[key] = next;
+        this.downloadEpoch++;
+        this.clearDebounces();
+      }
+    }
     if (typeof params.systemPrompt === "string" && params.systemPrompt.trim()) {
       const nextPrompt = params.systemPrompt.trim();
       if (nextPrompt !== this.systemPrompt) this.clearDebounces();
@@ -240,11 +264,11 @@ export class MessagePipeline extends EventEmitter {
 
     const isGroup =
       meta?.isGroup ?? this.isGroupFn?.(msg.chatId) ?? msg.chatId.endsWith("@g.us");
-    if (isGroup && !this.allowGroups) {
+    if (isGroup && (!this.allowGroups || (this.groupMentionsOnly && !msg.mentionsBot))) {
       this.pushActivity({
         kind: "skipped_group",
         chatId: msg.chatId,
-        detail: "Grupos desabilitados no MVP",
+        detail: this.allowGroups ? "Grupo: aguardando menção ao bot" : "Respostas em grupos desativadas",
         messageId: msg.messageId,
       });
       return;
@@ -382,14 +406,14 @@ export class MessagePipeline extends EventEmitter {
     const gen = this.chatGenerations.get(msg.chatId);
     let isCurrent = () => gen === this.chatGenerations.get(msg.chatId) &&
       this.enabled && this.isSelected(msg.chatId) &&
-      (this.allowGroups || !(this.isGroupFn?.(msg.chatId) ?? msg.chatId.endsWith("@g.us")));
+      this.canReplyInGroup(msg);
     let downloaded: VideoReply | undefined;
     if (downloadRequest) {
       const epoch = this.downloadEpoch, chatEpoch = this.downloadChatEpochs.get(msg.chatId) ?? 0;
       // Ordinary conversation does not cancel a long download. Manual takeover and switches do.
       isCurrent = () => epoch === this.downloadEpoch && chatEpoch === (this.downloadChatEpochs.get(msg.chatId) ?? 0)
         && this.enabled && this.isSelected(msg.chatId)
-        && (this.allowGroups || !(this.isGroupFn?.(msg.chatId) ?? msg.chatId.endsWith("@g.us")));
+        && this.canReplyInGroup(msg);
     }
     const job = Symbol(msg.chatId);
     this.activeReplies.set(job, "generating");

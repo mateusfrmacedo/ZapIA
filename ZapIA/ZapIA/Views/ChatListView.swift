@@ -38,13 +38,34 @@ struct ChatListView: View {
             .padding(.bottom, 12)
 
             HStack {
-                Text("\(store.selectedChatIDs.count) ativas").foregroundStyle(.secondary)
+                Text(store.replyToAllIncoming ? "Todos os chats" : "\(store.selectedChatIDs.count) selecionadas").foregroundStyle(.secondary)
                 Spacer()
                 Toggle("Respostas e comandos", isOn: Binding(
                     get: { store.autoReplyEnabled },
                     set: { value in Task { await bridge.setGlobalAutoReplyEnabled(value) } }
                 )).toggleStyle(.switch).disabled(!bridge.isConnected)
             }
+            .padding(.horizontal, 28).padding(.bottom, 16)
+
+            VStack(alignment: .leading, spacing: 12) {
+                Toggle("Responder a todos", isOn: Binding(
+                    get: { store.replyToAllIncoming },
+                    set: { value in Task { await bridge.setAllIncomingEnabled(value) } }
+                )).toggleStyle(.switch)
+                Text("Inclui novas conversas. Os grupos seguem a opção abaixo.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Picker("Grupos", selection: Binding(
+                    get: { store.groupReplyMode },
+                    set: { value in Task { await bridge.setGroupReplyMode(value) } }
+                )) {
+                    Text("Não responder").tag("off")
+                    Text("Só quando mencionado").tag("mentions")
+                    Text("Responder sempre").tag("all")
+                }.pickerStyle(.menu)
+            }
+            .disabled(!bridge.isConnected)
+            .padding(16)
+            .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 12))
             .padding(.horizontal, 28).padding(.bottom, 16)
 
             TextField("Buscar por nome ou número", text: $query)
@@ -102,7 +123,7 @@ struct ChatListView: View {
                                         .lineLimit(1)
                                         .help("\(chat.name) · \(chat.id)")
                                     if chat.isGroup {
-                                        Text("Grupo · indisponível")
+                                        Text(store.groupReplyMode == "off" ? "Grupo · desativado" : store.groupReplyMode == "mentions" ? "Grupo · só menções" : "Grupo")
                                             .font(.caption2)
                                             .padding(.horizontal, 6)
                                             .padding(.vertical, 2)
@@ -121,14 +142,14 @@ struct ChatListView: View {
                             Toggle(
                                 "Respostas automáticas para \(chat.name)",
                                 isOn: Binding(
-                                    get: { store.isAutoReplyEnabled(for: chat.id) },
+                                    get: { (!chat.isGroup || store.groupReplyMode != "off") && (store.replyToAllIncoming || store.isAutoReplyEnabled(for: chat.id)) },
                                     set: { newValue in
                                         Task { await bridge.setAutoReply(chatID: chat.id, enabled: newValue) }
                                     }
                                 )
                             )
                             .labelsHidden()
-                            .disabled(chat.isGroup || !bridge.isConnected)
+                            .disabled(store.replyToAllIncoming || (chat.isGroup && store.groupReplyMode == "off") || !bridge.isConnected)
                             .toggleStyle(.switch)
                             .help("Respostas automáticas nesta conversa")
                         }

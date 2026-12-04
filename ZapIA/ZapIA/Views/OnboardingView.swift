@@ -6,7 +6,6 @@ struct OnboardingView: View {
     @EnvironmentObject private var store: AppStore
 
     var onChooseChats: () -> Void = {}
-    var onCommands: () -> Void = {}
 
     var body: some View {
         ScrollView {
@@ -77,7 +76,7 @@ struct OnboardingView: View {
                         Text("Até 7 s · 20 MB").font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Button("Comandos", action: onCommands).buttonStyle(.link)
+                    Text("Digite comandos no WhatsApp").font(.caption).foregroundStyle(.secondary)
                 }
                 }
             }
@@ -88,46 +87,5 @@ struct OnboardingView: View {
                 if !bridge.isConnected, !bridge.isBootstrapping { await bridge.bootstrapOnLaunch() }
             }
         }
-    }
-}
-
-struct CommandsView: View {
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                Text("Comandos").font(.largeTitle.bold())
-                Text("Envie no WhatsApp, em uma conversa ativa.")
-                    .foregroundStyle(.secondary)
-                CommandList()
-                Text("Figurinhas: até 7 s / 20 MB. Downloads: até 20 min / 250 MB, de links públicos dos sites aceitos.")
-                    .font(.callout).foregroundStyle(.secondary)
-            }.padding(28).frame(maxWidth: 640, alignment: .leading)
-        }.navigationTitle("Comandos")
-    }
-}
-
-private struct CommandList: View {
-    private let commands = [
-        ("figurinha", "Foto ou vídeo na legenda, ou em resposta à mídia. Vídeos mantêm o som."),
-        ("figurinha !sem-audio", "Crie uma figurinha sem som."),
-        ("figurinha !audio-separado", "Receba também o som do vídeo."),
-        ("baixar LINK · download LINK", "Receba como arquivo, sem recompressão. Até 20 min / 250 MB; o bot avisa progresso, estimativa e envio."),
-        ("comandos · ajuda", "Veja todas as funções e exemplos do que escrever."),
-        ("Conversar com IA", "Escreva normalmente. Requer modo IA ou Menu + IA e modelo Pronto."),
-        ("menu · voltar", "Volte às opções do atendimento programado."),
-        ("!encerrar", "Só o dono da conta: envie no seu WhatsApp para retomar o bot após atendimento humano."),
-        ("/imagem descrição", "Crie uma imagem. Requer ComfyUI."),
-        ("/editar descrição", "Edite uma foto respondida. Requer ComfyUI.")
-    ]
-    var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            ForEach(commands, id: \.0) { command in
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(command.0).font(.body.monospaced().weight(.semibold))
-                    Text(command.1).font(.callout).foregroundStyle(.secondary)
-                }.textSelection(.enabled).padding(.vertical, 8)
-                if command.0 != commands.last?.0 { Divider() }
-            }
-        }.frame(maxWidth: .infinity, alignment: .leading)
     }
 }

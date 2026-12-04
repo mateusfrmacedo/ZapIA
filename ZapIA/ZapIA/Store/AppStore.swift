@@ -6,6 +6,8 @@ import Combine
 /// `chats.syncSelection` / `chats.setAutoReply`. Global kill switch mirrored via `pipeline.setEnabled`.
 @MainActor
 final class AppStore: ObservableObject {
+    private static let allIncomingKey = "zapia.replyToAllIncoming"
+    private static let groupModeKey = "zapia.groupReplyMode"
     private static let selectedKey = "zapia.selectedChatIDs"
     private static let systemPromptKey = "zapia.systemPrompt"
     private static let contextSizeKey = "zapia.contextSize"
@@ -58,6 +60,14 @@ final class AppStore: ObservableObject {
         didSet { UserDefaults.standard.set(autoReplyEnabled, forKey: Self.autoReplyEnabledKey) }
     }
 
+    @Published var replyToAllIncoming: Bool {
+        didSet { UserDefaults.standard.set(replyToAllIncoming, forKey: Self.allIncomingKey) }
+    }
+
+    @Published var groupReplyMode: String {
+        didSet { UserDefaults.standard.set(groupReplyMode, forKey: Self.groupModeKey) }
+    }
+
     @Published var systemPromptPT: String {
         didSet { UserDefaults.standard.set(systemPromptPT, forKey: Self.systemPromptKey) }
     }
@@ -103,6 +113,9 @@ final class AppStore: ObservableObject {
         let saved = UserDefaults.standard.stringArray(forKey: Self.selectedKey) ?? []
         selectedChatIDs = Set(saved)
         autoReplyEnabled = UserDefaults.standard.bool(forKey: Self.autoReplyEnabledKey)
+        replyToAllIncoming = UserDefaults.standard.bool(forKey: Self.allIncomingKey)
+        let savedGroupMode = UserDefaults.standard.string(forKey: Self.groupModeKey) ?? "off"
+        groupReplyMode = ["off", "mentions", "all"].contains(savedGroupMode) ? savedGroupMode : "off"
         let savedPrompt = UserDefaults.standard.string(forKey: Self.systemPromptKey)
         systemPromptPT = savedPrompt == Self.previousDefaultSystemPromptPT
             ? Self.defaultSystemPromptPT : (savedPrompt ?? Self.defaultSystemPromptPT)
