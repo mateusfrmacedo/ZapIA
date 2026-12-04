@@ -5,6 +5,7 @@
  * Anti-loop: never reply to fromMe. Cooldown per chat after a successful send.
  */
 
+import { KEEP_CONVERSATION_PROMPT, followUpPrompt } from "./followUps.js";
 import { createHash } from "node:crypto";
 import { EventEmitter } from "node:events";
 import type {
@@ -28,11 +29,12 @@ import { CREATING_STICKER, botCommand, type DownloadSticker, type StickerService
 import { videoRequest, SENDING_VIDEO, type VideoDownloadService, type VideoReply } from "../downloads/service.js";
 
 export type SendTextFn = (chatId: string, text: string) => Promise<{ messageId: string }>;
-type PendingMessage = InboundMessage & { downloadImage?: DownloadImage; downloadSticker?: DownloadSticker };
+type PendingMessage = InboundMessage & { followUp?: boolean; downloadImage?: DownloadImage; downloadSticker?: DownloadSticker };
 
 export type PipelineDeps = {
   routeReply?: (msg: InboundMessage) => string | null | undefined;
   onManualMessage?: (msg: InboundMessage) => void;
+  canFollowUp?: (chatId: string) => boolean;
   store: MessageStore;
   engine: ReplyEngine;
   sendText: SendTextFn;
@@ -65,6 +67,8 @@ export type PipelineOptions = {
   allowGroups?: boolean;
   replyToAllIncoming?: boolean;
   groupMentionsOnly?: boolean;
+  keepConversationAlive?: boolean;
+  followUpIntervalMs?: number;
   systemPrompt?: string;
   activityLimit?: number;
 };
@@ -72,6 +76,13 @@ export type PipelineOptions = {
 export class MessagePipeline extends EventEmitter {
   private routeReply?: PipelineDeps["routeReply"];
   private onManualMessage?: PipelineDeps["onManualMessage"];
+  private canFollowUp?: PipelineDeps["canFollowUp"];
+  private keepConversationAlive: boolean;
+  private followUpIntervalMs: number;
+  private followUpEpoch = 0;
+  private followUpTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private followUpTopics = new Map<string, string>();
+  private busyChats = new Map<string, number>();
   private store: MessageStore;
   private engine: ReplyEngine;
   private sendText: SendTextFn;
@@ -111,6 +122,9 @@ export class MessagePipeline extends EventEmitter {
     super();
     this.routeReply = deps.routeReply;
     this.onManualMessage = deps.onManualMessage;
+    this.canFollowUp = deps.canFollowUp;
+    this.keepConversationAlive = opts.keepConversationAlive ?? false;
+    this.followUpIntervalMs = opts.followUpIntervalMs ?? 5 * 60_000;
     this.store = deps.store;
     this.engine = deps.engine;
     this.sendText = deps.sendText;
@@ -131,6 +145,7 @@ export class MessagePipeline extends EventEmitter {
     this.groupMentionsOnly = opts.groupMentionsOnly ?? false;
     this.systemPrompt = (opts.systemPrompt ?? defaultSystemPrompt()).trim();
     this.activityLimit = opts.activityLimit ?? 80;
+    this.syncFollowUps();
   }
 
   private isSelected(chatId: string): boolean {
@@ -140,6 +155,49 @@ export class MessagePipeline extends EventEmitter {
   private canReplyInGroup(msg: InboundMessage): boolean {
     const group = this.isGroupFn?.(msg.chatId) ?? msg.chatId.endsWith("@g.us");
     return !group || (this.allowGroups && (!this.groupMentionsOnly || msg.mentionsBot === true));
+  }
+
+  private followUpAllowed(chatId: string): boolean {
+    const group = this.isGroupFn?.(chatId) ?? chatId.endsWith("@g.us");
+    return this.enabled && this.keepConversationAlive && this.isSelected(chatId)
+      && (!group || (this.allowGroups && !this.groupMentionsOnly))
+      && (this.canFollowUp?.(chatId) ?? true);
+  }
+
+  private clearFollowUp(chatId: string): void {
+    const timer = this.followUpTimers.get(chatId);
+    if (timer) clearTimeout(timer);
+    this.followUpTimers.delete(chatId);
+  }
+
+  refreshFollowUps(): void { this.syncFollowUps(); }
+
+  private syncFollowUps(): void {
+    this.followUpEpoch++;
+    for (const chatId of this.followUpTimers.keys()) this.clearFollowUp(chatId);
+    if (this.enabled && this.keepConversationAlive) {
+      for (const chatId of this.store.conversationChatIds()) this.scheduleFollowUp(chatId);
+    }
+  }
+
+  private scheduleFollowUp(chatId: string): void {
+    this.clearFollowUp(chatId);
+    if (!this.followUpAllowed(chatId)) return;
+    const timer = setTimeout(() => {
+      this.followUpTimers.delete(chatId);
+      if (!this.followUpAllowed(chatId)) return;
+      if (this.busyChats.has(chatId) || this.pendingLatest.has(chatId)) {
+        this.scheduleFollowUp(chatId); return;
+      }
+      if (!this.store.recent(chatId, 1).length) return;
+      const prompt = followUpPrompt(this.followUpTopics.get(chatId));
+      this.followUpTopics.set(chatId, prompt.topic);
+      this.chatGenerations.set(chatId, ++this.generation);
+      void this.runReply({ chatId, messageId: `follow-up-${this.generation}`, text: prompt.text,
+        fromMe: false, timestamp: Date.now(), followUp: true });
+    }, Math.max(this.followUpIntervalMs, this.cooldownMs));
+    timer.unref();
+    this.followUpTimers.set(chatId, timer);
   }
 
   getStatus(): PipelineStatus {
@@ -154,6 +212,8 @@ export class MessagePipeline extends EventEmitter {
       allowGroups: this.allowGroups,
       replyToAllIncoming: this.replyToAllIncoming,
       groupMentionsOnly: this.groupMentionsOnly,
+      keepConversationAlive: this.keepConversationAlive,
+      followUpIntervalMs: this.followUpIntervalMs,
       selectedCount: this.selectedCountFn(),
       pendingChats: this.pendingLatest.size,
       lastActivityAt: this.lastActivityAt,
@@ -167,6 +227,7 @@ export class MessagePipeline extends EventEmitter {
 
   setEnabled(enabled: boolean): PipelineStatus {
     this.enabled = enabled;
+    this.syncFollowUps();
     if (!enabled) {
       this.downloadEpoch++;
       this.clearDebounces();
@@ -184,7 +245,17 @@ export class MessagePipeline extends EventEmitter {
   }
 
   configure(params: PipelineConfigureParams): PipelineStatus {
-    if (typeof params.enabled === "boolean") this.enabled = params.enabled;
+    let followUpChanged = false;
+    if (typeof params.keepConversationAlive === "boolean" && params.keepConversationAlive !== this.keepConversationAlive) {
+      this.keepConversationAlive = params.keepConversationAlive; followUpChanged = true;
+    }
+    if (typeof params.followUpIntervalMs === "number" && Number.isFinite(params.followUpIntervalMs) && params.followUpIntervalMs >= 60_000 && params.followUpIntervalMs <= 24 * 60 * 60_000) {
+      if (params.followUpIntervalMs !== this.followUpIntervalMs) followUpChanged = true;
+      this.followUpIntervalMs = Math.floor(params.followUpIntervalMs);
+    }
+    if (typeof params.enabled === "boolean") {
+      followUpChanged ||= params.enabled !== this.enabled; this.enabled = params.enabled;
+    }
     if (typeof params.debounceMs === "number" && params.debounceMs >= 0) {
       this.debounceMs = params.debounceMs;
     }
@@ -198,13 +269,14 @@ export class MessagePipeline extends EventEmitter {
       const next = params[key];
       if (typeof next === "boolean" && next !== this[key]) {
         this[key] = next;
+        followUpChanged = true;
         this.downloadEpoch++;
         this.clearDebounces();
       }
     }
     if (typeof params.systemPrompt === "string" && params.systemPrompt.trim()) {
       const nextPrompt = params.systemPrompt.trim();
-      if (nextPrompt !== this.systemPrompt) this.clearDebounces();
+      if (nextPrompt !== this.systemPrompt) { this.clearDebounces(); followUpChanged = true; }
       this.systemPrompt = nextPrompt;
     }
     // modelId is handled by ManagedReplyEngine via index.ts / model.configure —
@@ -214,6 +286,7 @@ export class MessagePipeline extends EventEmitter {
       this.clearDebounces();
       this.setPhase("idle");
     }
+    if (followUpChanged) this.syncFollowUps();
     this.emitStatus();
     return this.getStatus();
   }
@@ -222,6 +295,7 @@ export class MessagePipeline extends EventEmitter {
   setEngine(engine: ReplyEngine): void {
     this.clearDebounces();
     this.engine = engine;
+    this.syncFollowUps();
     this.emitStatus();
   }
 
@@ -294,6 +368,8 @@ export class MessagePipeline extends EventEmitter {
       return;
     }
 
+    this.clearFollowUp(msg.chatId);
+    this.followUpTopics.delete(msg.chatId);
     const pending = { ...msg, downloadImage: meta?.downloadImage, downloadSticker: meta?.downloadSticker };
     if (this.downloads && videoRequest(msg.text)) {
       const timer = this.debounceTimers.get(msg.chatId);
@@ -305,9 +381,15 @@ export class MessagePipeline extends EventEmitter {
     } else this.scheduleReply(pending);
   }
 
-  cancelPending(): void { this.downloadEpoch++; this.clearDebounces(); }
+  cancelPending(): void {
+    this.downloadEpoch++; this.clearDebounces();
+    this.followUpEpoch++;
+    for (const chatId of this.followUpTimers.keys()) this.clearFollowUp(chatId);
+  }
 
   cancelChat(chatId: string): void {
+    this.clearFollowUp(chatId);
+    this.followUpTopics.delete(chatId);
     this.downloadChatEpochs.set(chatId, (this.downloadChatEpochs.get(chatId) ?? 0) + 1);
     this.chatGenerations.delete(chatId);
     const timer = this.debounceTimers.get(chatId);
@@ -404,9 +486,10 @@ export class MessagePipeline extends EventEmitter {
     }
 
     const gen = this.chatGenerations.get(msg.chatId);
+    const followUpEpoch = this.followUpEpoch;
     let isCurrent = () => gen === this.chatGenerations.get(msg.chatId) &&
       this.enabled && this.isSelected(msg.chatId) &&
-      this.canReplyInGroup(msg);
+      this.canReplyInGroup(msg) && (!msg.followUp || (followUpEpoch === this.followUpEpoch && this.followUpAllowed(msg.chatId)));
     let downloaded: VideoReply | undefined;
     if (downloadRequest) {
       const epoch = this.downloadEpoch, chatEpoch = this.downloadChatEpochs.get(msg.chatId) ?? 0;
@@ -416,12 +499,14 @@ export class MessagePipeline extends EventEmitter {
         && this.canReplyInGroup(msg);
     }
     const job = Symbol(msg.chatId);
+    this.busyChats.set(msg.chatId, (this.busyChats.get(msg.chatId) ?? 0) + 1);
     this.activeReplies.set(job, "generating");
     try {
       this.setPhase("generating");
       this.emitStatus();
 
-      const routed = this.routeReply?.(msg);
+      if (msg.followUp && !isCurrent()) return;
+      const routed = msg.followUp ? undefined : this.routeReply?.(msg);
       if (routed === null) return;
       let progressMessageId: string | undefined;
       const notifyProgress = async (text: string) => {
@@ -456,9 +541,9 @@ export class MessagePipeline extends EventEmitter {
       const reply = (downloaded ? ("path" in downloaded ? downloaded.description : downloaded.text) : sticker ? ("sticker" in sticker ? sticker.description : sticker.text) : media ? ("image" in media ? media.description : media.text) : routed ??
         await this.engine.generate({
           chatId: msg.chatId,
-          systemPrompt: this.systemPrompt,
-          turns: turnsFromStored(this.store.recent(msg.chatId, this.contextSize)),
-          contextString: this.store.buildContextString(msg.chatId, this.contextSize),
+          systemPrompt: this.systemPrompt + (this.keepConversationAlive ? "\n\n" + KEEP_CONVERSATION_PROMPT : ""),
+          turns: [...turnsFromStored(msg.followUp ? this.store.followUpContext(msg.chatId, this.contextSize) : this.store.recent(msg.chatId, this.contextSize)), ...(msg.followUp ? [{ role: "user" as const, text: msg.text, timestamp: Date.now() }] : [])],
+          contextString: msg.followUp ? this.store.followUpContext(msg.chatId, this.contextSize).map(m => `${m.fromMe ? "eu" : "contato"}: ${m.text}`).join("\n") : this.store.buildContextString(msg.chatId, this.contextSize),
           latestUserText: msg.text,
         })
       ).trim();
@@ -536,7 +621,10 @@ export class MessagePipeline extends EventEmitter {
         const queued = this.pendingLatest.get(msg.chatId);
         if (queued && this.enabled && !this.debounceTimers.has(msg.chatId)) this.scheduleReply(queued);
       }
+      const busy = (this.busyChats.get(msg.chatId) ?? 1) - 1;
+      if (busy > 0) this.busyChats.set(msg.chatId, busy); else this.busyChats.delete(msg.chatId);
       this.activeReplies.delete(job);
+      if (isCurrent()) this.scheduleFollowUp(msg.chatId);
       if (this.chatGenerations.get(msg.chatId) === gen) this.chatGenerations.delete(msg.chatId);
       this.finishIdleIfQuiet();
     }

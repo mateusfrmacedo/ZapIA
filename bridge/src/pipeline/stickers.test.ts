@@ -11,8 +11,8 @@ import { MessageStore } from "./messageStore.js";
 
 it("recognizes explicit commands without converting ordinary conversation", () => {
   for (const text of ["figurinha", " FIGURINHA ", "/figurinha", "figurinha !audio-separado", "figurinha !sem-audio"]) assert.equal(botCommand(text), "sticker");
-  for (const text of ["ajuda", "comandos", "/ajuda"]) assert.equal(botCommand(text), "help");
-  for (const text of ["essa figurinha é bonita", "quero uma figurinha", "figurinha de gato", "oi"]) assert.equal(botCommand(text), undefined);
+  for (const text of ["ajuda", "comandos", "/ajuda", "o que você faz?", "O QUE VOCE FAZ", "o que vc pode fazer?", "oque vc faz?", "o que você sabe fazer?", "quais são seus comandos?"]) assert.equal(botCommand(text), "help");
+  for (const text of ["essa figurinha é bonita", "quero uma figurinha", "figurinha de gato", "oi", "o que você faz quando chove?", "me explique o que você faz com esse código"]) assert.equal(botCommand(text), undefined);
 });
 
 it("bounds streamed downloads and destroys an oversized stream", async () => {
@@ -138,4 +138,13 @@ it("announces conversion and passes audio inside the sticker by default, keeping
   assert.ok("sticker" in muted); assert.equal(muted.audio, undefined); assert.equal(muted.audioMode, "off");
   const separate = await engine.reply("figurinha !audio-separado", () => true, download);
   assert.ok("sticker" in separate); assert.equal(separate.audioMode, "separate");
+});
+
+it("explains capabilities without invoking AI for natural help questions", async () => {
+  const service = new StickerService(async () => assert.fail("help must not convert media"));
+  const result = await service.reply("o que você faz?", () => true);
+  assert.ok("text" in result);
+  assert.match(result.text, /^\*agora eu posso:\*/);
+  for (const topic of ["figurinha", "baixar LINK", "Conversar com IA", "perguntas", "/imagem", "/editar", "menu", "comandos", "2 GB"]) assert.ok(result.text.includes(topic), topic);
+  assert.ok(!result.text.includes("250 MB"));
 });

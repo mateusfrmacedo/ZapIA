@@ -1,6 +1,6 @@
 {
   "name": "zapia-bridge",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "private": true,
   "description": "ZapIA WhatsApp sidecar — Baileys + pipeline + MLX ReplyEngine over Unix socket",
   "type": "module",

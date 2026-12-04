@@ -62,6 +62,19 @@ struct ChatListView: View {
                     Text("Só quando mencionado").tag("mentions")
                     Text("Responder sempre").tag("all")
                 }.pickerStyle(.menu)
+                Divider()
+                Toggle("Manter conversa ativa", isOn: Binding(
+                    get: { store.keepConversationAlive },
+                    set: { value in Task { await bridge.setKeepConversationAlive(value) } }
+                )).toggleStyle(.switch)
+                if store.keepConversationAlive {
+                    Stepper("Puxar assunto após \(store.followUpIntervalMinutes) min sem resposta", value: Binding(
+                        get: { store.followUpIntervalMinutes },
+                        set: { value in Task { await bridge.setFollowUpInterval(value) } }
+                    ), in: 1...1440)
+                    Text("Usa o histórico e varia os assuntos até você desligar. Vale nas conversas ativas e em grupos no modo Responder sempre. Requer IA pronta e app aberto.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
             }
             .disabled(!bridge.isConnected)
             .padding(16)

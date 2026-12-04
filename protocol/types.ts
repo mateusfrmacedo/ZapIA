@@ -74,6 +74,8 @@ export interface PipelineConfigureParams {
   allowGroups?: boolean;
   replyToAllIncoming?: boolean;
   groupMentionsOnly?: boolean;
+  keepConversationAlive?: boolean;
+  followUpIntervalMs?: number;
   systemPrompt?: string;
   /** Preferred MLX catalog id (e.g. qwen2.5-7b-instruct-4bit). */
   modelId?: string;
@@ -143,6 +145,8 @@ export interface PipelineStatus {
   allowGroups: boolean;
   replyToAllIncoming?: boolean;
   groupMentionsOnly?: boolean;
+  keepConversationAlive?: boolean;
+  followUpIntervalMs?: number;
   selectedCount: number;
   pendingChats: number;
   lastActivityAt: number | null;

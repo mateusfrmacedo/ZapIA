@@ -55,6 +55,27 @@ class RealDownloadTests(unittest.TestCase):
             finally:
                 server.shutdown(); server.server_close(); thread.join()
 
+    def test_accepts_long_videos_above_old_size_limit_and_up_to_whatsapp_limit(self):
+        class FakeYDL:
+            def __init__(self, options): self.options = options
+            def __enter__(self): return self
+            def __exit__(self, *args): pass
+            def extract_info(self, *args, **kwargs):
+                return {"duration": 7200, "title": "Vídeo de duas horas"}
+            def process_ie_result(self, info, download=True):
+                output = Path(self.options["outtmpl"].replace("%(ext)s", "mp4"))
+                # Sparse fixtures verify actual filesystem sizes without allocating GB of data.
+                with output.open("wb") as file: file.truncate(size)
+                self.options["progress_hooks"][0]({"status": "finished"})
+                return info
+        metadata = json.dumps({"format": {"duration": "7200"}, "streams": [{"codec_type": "video"}, {"codec_type": "audio"}]}).encode()
+        with tempfile.TemporaryDirectory() as root:
+            for index, size in enumerate((300 * 1024 * 1024, MAX_BYTES)):
+                with patch("subprocess.check_output", return_value=metadata):
+                    result = download_video("https://youtu.be/example", Path(root) / str(index), os.environ["DOWNLOAD_TEST_FFMPEG"], os.environ["DOWNLOAD_TEST_FFPROBE"], "node", ydl_factory=FakeYDL)
+                self.assertEqual(result["bytes"], size)
+                self.assertEqual(result["duration"], 7200)
+
     def test_rejects_live_and_oversized_metadata_before_download(self):
         class FakeYDL:
             info = {"is_live": True}
@@ -62,9 +83,9 @@ class RealDownloadTests(unittest.TestCase):
             def __enter__(self): return self
             def __exit__(self, *args): pass
             def extract_info(self, *args, **kwargs): return self.info
-            def process_ie_result(self, *args, **kwargs): self.fail("Must not download")
+            def process_ie_result(self, *args, **kwargs): raise AssertionError("Must not download")
         with tempfile.TemporaryDirectory() as root:
-            for i, info in enumerate(({"is_live": True}, {"duration": 1201}, {"filesize": MAX_BYTES + 1}, {"_type": "playlist"})):
+            for i, info in enumerate(({"is_live": True}, {"filesize": MAX_BYTES + 1}, {"_type": "playlist"})):
                 FakeYDL.info = info
                 with self.assertRaises(UserError):
                     download_video("https://youtu.be/example", Path(root) / str(i), os.environ["DOWNLOAD_TEST_FFMPEG"], os.environ["DOWNLOAD_TEST_FFPROBE"], "node", ydl_factory=FakeYDL)

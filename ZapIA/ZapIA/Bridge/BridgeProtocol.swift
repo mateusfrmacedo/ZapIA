@@ -115,6 +115,8 @@ struct PipelineConfigureParams: Encodable {
     var debounceMs: Int?
     var cooldownMs: Int?
     var contextSize: Int?
+    var keepConversationAlive: Bool?
+    var followUpIntervalMs: Int?
     var replyToAllIncoming: Bool?
     var groupMentionsOnly: Bool?
     var allowGroups: Bool?

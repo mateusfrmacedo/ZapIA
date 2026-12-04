@@ -12,8 +12,8 @@ import socket
 import sys
 from urllib.parse import urlparse
 
-MAX_BYTES = 250 * 1024 * 1024
-MAX_SECONDS = 20 * 60
+# WhatsApp documents: 2 GB. No video-duration limit.
+MAX_BYTES = 2_000_000_000
 SITES = {
     "youtube.com": r"^/(watch|shorts/[^/]+|live/[^/]+|embed/[^/]+)/?$",
     "www.youtube.com": r"^/(watch|shorts/[^/]+|live/[^/]+|embed/[^/]+)/?$",
@@ -97,17 +97,14 @@ def download_video(url: str, folder: Path, ffmpeg: str, ffprobe: str, node: str,
     def match(info, *, incomplete=False):
         if info.get("is_live") or info.get("live_status") in ("is_live", "is_upcoming"):
             raise UserError("Transmissões ao vivo não são aceitas. Envie um vídeo já publicado.")
-        duration = info.get("duration")
-        if duration is not None and (not math.isfinite(duration) or duration > MAX_SECONDS):
-            raise UserError("O limite para baixar é de 20 minutos por vídeo.")
         if info.get("has_drm"):
             raise UserError("Esse vídeo é protegido e não pode ser baixado pelo ZapIA.")
         if (info.get("filesize") or 0) > MAX_BYTES:
-            raise UserError("O vídeo ultrapassa o limite de 250 MB. A qualidade não será reduzida automaticamente.")
+            raise UserError("O vídeo ultrapassa os 2 GB aceitos pelo WhatsApp. A qualidade não será reduzida automaticamente.")
 
     def progress(data):
         if sum(p.stat().st_size for p in folder.iterdir() if p.is_file()) > MAX_BYTES:
-            raise UserError("O download ultrapassou 250 MB. Tente um vídeo menor.")
+            raise UserError("O download ultrapassou os 2 GB aceitos pelo WhatsApp. Tente um vídeo menor.")
         if data.get("status") == "downloading":
             total = data.get("total_bytes") or data.get("total_bytes_estimate")
             downloaded = data.get("downloaded_bytes") or 0
@@ -146,14 +143,14 @@ def download_video(url: str, folder: Path, ffmpeg: str, ffprobe: str, node: str,
         raise UserError("Não foi possível reunir o vídeo e o áudio. Tente outro link.")
     output = candidates[0]
     if not 0 < output.stat().st_size <= MAX_BYTES:
-        raise UserError("O arquivo ultrapassa 250 MB. A qualidade não será reduzida automaticamente.")
+        raise UserError("O arquivo ultrapassa os 2 GB aceitos pelo WhatsApp. A qualidade não será reduzida automaticamente.")
     import subprocess
     metadata = json.loads(subprocess.check_output([ffprobe, "-v", "error", "-protocol_whitelist", "file,pipe,crypto,data", "-format_whitelist", "mov,matroska,webm,flv,avi,mpegts", "-show_streams", "-show_format", "-of", "json", str(output)], timeout=20))
     if not any(s.get("codec_type") == "video" for s in metadata.get("streams", [])):
         raise UserError("Esse link não contém um vídeo.")
     duration = float(metadata.get("format", {}).get("duration", "nan"))
-    if not math.isfinite(duration) or duration <= 0 or duration > MAX_SECONDS:
-        raise UserError("O vídeo precisa ter duração conhecida e até 20 minutos.")
+    if not math.isfinite(duration) or duration <= 0:
+        raise UserError("Não foi possível verificar a duração desse vídeo.")
     title = re.sub(r'[\\/\x00-\x1f<>:"|?*]', "_", str(info.get("title") or "video")).strip(" .")[:100] or "video"
     return {"event": "result", "path": str(output), "filename": title + output.suffix,
             "bytes": output.stat().st_size, "duration": duration}

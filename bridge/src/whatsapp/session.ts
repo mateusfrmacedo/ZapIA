@@ -148,7 +148,7 @@ export class WhatsAppSession extends EventEmitter {
   }
 
   async sendDocument(chatId: string, file: { path: string; filename: string; mimeType: string }): Promise<{ messageId: string }> {
-    return this.sendContent(chatId, { document: { url: file.path }, fileName: file.filename, mimetype: file.mimeType }, 300_000);
+    return this.sendContent(chatId, { document: { url: file.path }, fileName: file.filename, mimetype: file.mimeType }, 3_600_000);
   }
 
   async editProgress(chatId: string, messageId: string, text: string): Promise<void> {
