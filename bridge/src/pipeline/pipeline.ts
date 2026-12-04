@@ -18,7 +18,7 @@ import type {
   PipelineStatus,
 } from "../protocol/types.js";
 import { MessageStore } from "./messageStore.js";
-import { imageRequest, type ComfyImageEngine, type DownloadImage } from "../images/comfyImageEngine.js";
+import { backgroundCommand, type BackgroundRemovalService, type BackgroundReply, type DownloadImage } from "../background/service.js";
 import {
   defaultSystemPrompt,
   turnsFromStored,
@@ -40,9 +40,9 @@ export type PipelineDeps = {
   engine: ReplyEngine;
   sendText: SendTextFn;
   editProgress?: (chatId: string, messageId: string, text: string) => Promise<void>;
-  images?: {
-    engine: Pick<ComfyImageEngine, "reply">;
-    send: (chatId: string, image: Buffer) => Promise<{ messageId: string }>;
+  background?: {
+    engine: Pick<BackgroundRemovalService, "reply">;
+    send: (chatId: string, file: { path: string; filename: string; mimeType: string }) => Promise<{ messageId: string }>;
   };
   stickers?: {
     engine: Pick<StickerService, "reply">;
@@ -94,7 +94,7 @@ export class MessagePipeline extends EventEmitter {
   private downloadEpoch = 0;
   private downloadChatEpochs = new Map<string, number>();
   private stickers?: PipelineDeps["stickers"];
-  private images?: PipelineDeps["images"];
+  private background?: PipelineDeps["background"];
   private isManuallySelected: (chatId: string) => boolean;
   private selectedCountFn: () => number;
   private isGroupFn?: (chatId: string) => boolean;
@@ -132,7 +132,7 @@ export class MessagePipeline extends EventEmitter {
     this.engine = deps.engine;
     this.sendText = deps.sendText;
     this.editProgress = deps.editProgress;
-    this.images = deps.images;
+    this.background = deps.background;
     this.stickers = deps.stickers;
     this.downloads = deps.downloads;
     this.isManuallySelected = deps.isSelected;
@@ -379,7 +379,7 @@ export class MessagePipeline extends EventEmitter {
     this.followUpTopics.delete(msg.chatId);
     const downloadChoice = this.downloads?.choices && (this.downloads.canReply?.(msg.chatId) ?? true) ? this.downloads.choices.handle(msg) : undefined;
     const pending = { ...msg, downloadChoice, downloadImage: meta?.downloadImage, downloadSticker: meta?.downloadSticker };
-    if (this.downloads && (downloadChoice || (!this.downloads.choices && videoRequest(msg.text)))) {
+    if ((this.background && backgroundCommand(msg.text)) || (this.downloads && (downloadChoice || (!this.downloads.choices && videoRequest(msg.text))))) {
       const timer = this.debounceTimers.get(msg.chatId);
       if (timer) clearTimeout(timer);
       this.debounceTimers.delete(msg.chatId);
@@ -501,7 +501,9 @@ export class MessagePipeline extends EventEmitter {
       this.enabled && this.isSelected(msg.chatId) &&
       this.canReplyInGroup(msg) && (!msg.followUp || (followUpEpoch === this.followUpEpoch && this.followUpAllowed(msg.chatId)));
     let downloaded: VideoReply | undefined;
-    if (downloadRequest) {
+    let background: BackgroundReply | undefined;
+    const removeBackground = this.background && backgroundCommand(msg.text);
+    if (downloadRequest || removeBackground) {
       const epoch = this.downloadEpoch, chatEpoch = this.downloadChatEpochs.get(msg.chatId) ?? 0;
       // Ordinary conversation does not cancel a long download. Manual takeover and switches do.
       isCurrent = () => epoch === this.downloadEpoch && chatEpoch === (this.downloadChatEpochs.get(msg.chatId) ?? 0)
@@ -547,9 +549,9 @@ export class MessagePipeline extends EventEmitter {
       }
       const sticker = !choiceText && !downloaded && this.stickers && routed === undefined && botCommand(msg.text)
         ? await this.stickers.engine.reply(msg.text, isCurrent, msg.downloadSticker, () => notifyProgress(CREATING_STICKER)) : undefined;
-      const request = !choiceText && !downloaded && !sticker && this.images && routed === undefined ? imageRequest(msg.text, Boolean(msg.downloadImage)) : undefined;
-      const media = request && this.images ? await this.images.engine.reply(request, isCurrent, msg.downloadImage) : undefined;
-      const reply = (choiceText ?? (downloaded ? ("path" in downloaded ? downloaded.description : downloaded.text) : sticker ? ("sticker" in sticker ? sticker.description : sticker.text) : media ? ("image" in media ? media.description : media.text) : routed ??
+      background = !choiceText && !downloaded && !sticker && this.background && removeBackground && routed === undefined
+        ? await this.background.engine.reply(msg.text, isCurrent, msg.downloadImage, notifyProgress) : undefined;
+      const reply = (choiceText ?? (downloaded ? ("path" in downloaded ? downloaded.description : downloaded.text) : sticker ? ("sticker" in sticker ? sticker.description : sticker.text) : background ? ("path" in background ? background.description : background.text) : routed ??
         await this.engine.generate({
           chatId: msg.chatId,
           systemPrompt: this.systemPrompt + (this.keepConversationAlive ? "\n\n" + KEEP_CONVERSATION_PROMPT : ""),
@@ -573,6 +575,7 @@ export class MessagePipeline extends EventEmitter {
       if (!isCurrent()) return;
 
       if (downloaded && "path" in downloaded) await notifyProgress(downloaded.delivery === "chat" ? "Download concluído. Estou enviando a mídia no chat…" : SENDING_VIDEO);
+      if (background && "path" in background) await notifyProgress("Fundo removido. Estou enviando o PNG como arquivo…");
       if (!isCurrent()) return;
       this.activeReplies.set(job, "sending");
       this.beginSend(msg.chatId);
@@ -583,8 +586,8 @@ export class MessagePipeline extends EventEmitter {
         ? await this.downloads.send(msg.chatId, downloaded)
         : sticker && "sticker" in sticker && this.stickers
         ? await this.stickers.send(msg.chatId, sticker.sticker, sticker.animated, sticker.audioMode === "native" ? sticker.audio : undefined, sticker.duration)
-        : media && "image" in media && this.images
-        ? await this.images.send(msg.chatId, media.image)
+        : background && "path" in background && this.background
+        ? await this.background.send(msg.chatId, background)
         : await this.sendText(msg.chatId, reply);
       this.recordOutbound(msg.chatId, messageId, reply);
       if (downloaded && "path" in downloaded && progressMessageId && this.editProgress && isCurrent()) {
@@ -609,8 +612,8 @@ export class MessagePipeline extends EventEmitter {
     } catch (err) {
       if (!isCurrent()) return;
       const message = err instanceof Error ? err.message : String(err);
-      if (downloaded && "path" in downloaded) {
-        const text = "O download terminou, mas não consegui enviar o arquivo. Tente novamente com o link; se persistir, confira a conexão do WhatsApp.";
+      if ((downloaded && "path" in downloaded) || (background && "path" in background)) {
+        const text = background ? "O fundo foi removido, mas não consegui enviar o PNG. Confira a conexão e tente novamente." : "O download terminou, mas não consegui enviar o arquivo. Tente novamente com o link; se persistir, confira a conexão do WhatsApp.";
         try {
           const failed = await this.sendText(msg.chatId, text);
           this.recordOutbound(msg.chatId, failed.messageId, text);
@@ -626,6 +629,7 @@ export class MessagePipeline extends EventEmitter {
       });
       this.emitStatus();
     } finally {
+      if (background && "path" in background) await background.cleanup().catch(error => console.warn("[zapia-rembg] limpeza", error));
       if (downloaded && "path" in downloaded) await downloaded.cleanup().catch(error => console.warn("[zapia-download] limpeza", error));
       if (this.activeReplies.get(job) === "sending") {
         this.endSend(msg.chatId);

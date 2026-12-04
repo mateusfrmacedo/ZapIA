@@ -26,7 +26,7 @@ import { EventEmitter } from "node:events";
 import fs from "node:fs";
 import path from "node:path";
 import type { Chat, InboundMessage, SessionMe, SessionStatus } from "../protocol/types.js";
-import { maxReferenceBytes, type DownloadImage } from "../images/comfyImageEngine.js";
+import { maxReferenceBytes, type DownloadImage } from "../background/service.js";
 
 import { collectMedia, MAX_MEDIA_BYTES, type DownloadSticker } from "../stickers/service.js";
 
@@ -533,41 +533,27 @@ export class WhatsAppSession extends EventEmitter {
   }
 
   private imageDownload(msg: WAMessage): DownloadImage | undefined {
-    const content = normalizeMessageContent(msg.message);
+    const content = visibleContent(msg.message);
     const quote = content?.extendedTextMessage?.contextInfo;
-    const quoted = normalizeMessageContent(quote?.quotedMessage);
-    const image = content?.imageMessage ?? quoted?.imageMessage;
-    if (!image) return;
-
+    const quoted = visibleContent(quote?.quotedMessage);
+    const ownMedia = content?.imageMessage ?? content?.documentMessage;
+    const media = ownMedia ?? quoted?.imageMessage ?? quoted?.documentMessage;
+    if (!media) return;
+    const mimeType = media.mimetype ?? "image/jpeg";
+    if (!["image/jpeg", "image/png", "image/webp"].includes(mimeType)) return;
     const sock = this.sock;
-    const source: WAMessage = content?.imageMessage ? msg : {
-      key: {
-        remoteJid: msg.key.remoteJid,
-        id: quote?.stanzaId,
-        participant: msg.key.remoteJid?.endsWith("@g.us") ? quote?.participant : undefined,
-        fromMe: Boolean(quote?.participant && sock?.user?.id &&
-          quote.participant.split(/[:@]/)[0] === sock.user.id.split(/[:@]/)[0]),
-      },
-      message: quoted,
-    };
+    const source: WAMessage = ownMedia ? msg : { key: { remoteJid: msg.key.remoteJid, id: quote?.stanzaId,
+      participant: quote?.participant, fromMe: Boolean(quote?.participant && [sock?.user?.id, sock?.user?.lid].some(id => id && jidNormalizedUser(id) === jidNormalizedUser(quote.participant!))) }, message: quoted };
+
     return async () => {
-      const mimeType = image.mimetype ?? "image/jpeg";
-      if (Number(image.fileLength) > maxReferenceBytes) return { bytes: Buffer.alloc(0), mimeType };
+      if (Number(media.fileLength) > maxReferenceBytes) return { bytes: Buffer.alloc(0), mimeType };
       const stream = await downloadMediaMessage(source, "stream", {
         options: { signal: AbortSignal.timeout(30_000) },
       }, sock && source.key.id ? {
         logger: log,
         reuploadRequest: sock.updateMediaMessage,
       } : undefined);
-      const chunks: Buffer[] = [];
-      let size = 0;
-      for await (const chunk of stream) {
-        const bytes = Buffer.from(chunk);
-        size += bytes.length;
-        if (size > maxReferenceBytes) return { bytes: Buffer.alloc(0), mimeType };
-        chunks.push(bytes);
-      }
-      return { bytes: Buffer.concat(chunks, size), mimeType };
+      return { bytes: await collectMedia(stream, maxReferenceBytes), mimeType };
     };
   }
 }
@@ -590,6 +576,8 @@ function extractText(msg: WAMessage): string | null {
   if (m.extendedTextMessage?.text) return m.extendedTextMessage.text;
   if (m.imageMessage?.caption) return m.imageMessage.caption;
   if (m.videoMessage?.caption) return m.videoMessage.caption;
+  if (m.documentMessage?.caption) return m.documentMessage.caption;
+  if (m.documentWithCaptionMessage?.message?.documentMessage?.caption) return m.documentWithCaptionMessage.message.documentMessage.caption;
   return null;
 }
 
@@ -608,8 +596,8 @@ function visibleContent(message: WAMessage["message"]): WAMessage["message"] {
 /** Only explicit mentions of this account count; unrelated mentions/quotes do not. */
 export function botMention(msg: WAMessage, ownIds: (string | null | undefined)[], text: string): { text: string; mentionsBot: boolean } {
   if (!msg.key.remoteJid?.endsWith("@g.us")) return { text, mentionsBot: false };
-  const content = normalizeMessageContent(msg.message);
-  const context = content?.extendedTextMessage?.contextInfo ?? content?.imageMessage?.contextInfo ?? content?.videoMessage?.contextInfo;
+  const content = normalizeMessageContent(visibleContent(msg.message));
+  const context = content?.extendedTextMessage?.contextInfo ?? content?.imageMessage?.contextInfo ?? content?.videoMessage?.contextInfo ?? content?.documentMessage?.contextInfo;
   const own = new Set(ownIds.filter((id): id is string => Boolean(id)).map(jidNormalizedUser));
   const matched = (context?.mentionedJid ?? []).filter(id => own.has(jidNormalizedUser(id)));
   if (!matched.length) return { text, mentionsBot: false };
