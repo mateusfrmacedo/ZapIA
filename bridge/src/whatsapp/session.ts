@@ -146,17 +146,25 @@ export class WhatsAppSession extends EventEmitter {
     return { messageId: message.key.id };
   }
 
+  async sendDocument(chatId: string, file: { path: string; filename: string; mimeType: string }): Promise<{ messageId: string }> {
+    return this.sendContent(chatId, { document: { url: file.path }, fileName: file.filename, mimetype: file.mimeType }, 300_000);
+  }
+
+  async editProgress(chatId: string, messageId: string, text: string): Promise<void> {
+    await this.sendContent(chatId, { text, edit: { remoteJid: chatId, fromMe: true, id: messageId } });
+  }
+
   async sendAudio(chatId: string, audio: Buffer): Promise<{ messageId: string }> {
     return this.sendContent(chatId, { audio, mimetype: "audio/ogg; codecs=opus", ptt: false });
   }
 
-  private async sendContent(chatId: string, content: AnyMessageContent): Promise<{ messageId: string }> {
+  private async sendContent(chatId: string, content: AnyMessageContent, uploadTimeoutMs?: number): Promise<{ messageId: string }> {
     if (!this.sock || this.status.state !== "connected") {
       const err = new Error("WhatsApp not connected") as Error & { code: number };
       err.code = -32010;
       throw err;
     }
-    const result = await this.sock.sendMessage(chatId, content);
+    const result = await this.sock.sendMessage(chatId, content, uploadTimeoutMs ? { mediaUploadTimeoutMs: uploadTimeoutMs } : undefined);
     const messageId = result?.key?.id ?? `local-${Date.now()}`;
     return { messageId };
   }

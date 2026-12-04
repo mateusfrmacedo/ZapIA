@@ -99,7 +99,7 @@ struct CommandsView: View {
                 Text("Envie no WhatsApp, em uma conversa ativa.")
                     .foregroundStyle(.secondary)
                 CommandList()
-                Text("Vídeos até 7 s · Arquivos até 20 MB · Sem visualização única")
+                Text("Figurinhas: até 7 s / 20 MB. Downloads: até 20 min / 250 MB, de links públicos dos sites aceitos.")
                     .font(.callout).foregroundStyle(.secondary)
             }.padding(28).frame(maxWidth: 640, alignment: .leading)
         }.navigationTitle("Comandos")
@@ -111,8 +111,11 @@ private struct CommandList: View {
         ("figurinha", "Foto ou vídeo na legenda, ou em resposta à mídia. Vídeos mantêm o som."),
         ("figurinha !sem-audio", "Crie uma figurinha sem som."),
         ("figurinha !audio-separado", "Receba também o som do vídeo."),
-        ("comandos · ajuda", "Veja os comandos."),
-        ("menu · voltar", "Volte às opções do atendimento."),
+        ("baixar LINK · download LINK", "Receba como arquivo, sem recompressão. Até 20 min / 250 MB; o bot avisa progresso, estimativa e envio."),
+        ("comandos · ajuda", "Veja todas as funções e exemplos do que escrever."),
+        ("Conversar com IA", "Escreva normalmente. Requer modo IA ou Menu + IA e modelo Pronto."),
+        ("menu · voltar", "Volte às opções do atendimento programado."),
+        ("!encerrar", "Só o dono da conta: envie no seu WhatsApp para retomar o bot após atendimento humano."),
         ("/imagem descrição", "Crie uma imagem. Requer ComfyUI."),
         ("/editar descrição", "Edite uma foto respondida. Requer ComfyUI.")
     ]

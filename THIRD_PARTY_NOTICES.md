@@ -24,3 +24,12 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+
+# yt-dlp e componentes de download
+
+O recurso de download usa a distribuição Python (wheel) do [yt-dlp](https://github.com/yt-dlp/yt-dlp),
+licenciada sob Unlicense. As dependências, incluindo yt-dlp-ejs e seus componentes MIT/ISC,
+são instaladas junto com suas respectivas informações de licença e metadados de distribuição.
+A lista original de componentes está em https://github.com/yt-dlp/yt-dlp/blob/master/THIRD_PARTY_LICENSES.txt.
+Não é distribuído o executável PyInstaller do yt-dlp.

@@ -6,9 +6,15 @@
 
 **WhatsApp com IA local, figurinhas, menus programados e atendimento humano em um único app para Mac.**
 
-[**Versão 0.5.1 e downloads**](https://github.com/mateusfrmacedo/ZapIA/releases/tag/v0.5.1) · [Compilação do instalador](https://github.com/mateusfrmacedo/ZapIA/actions/workflows/release-mac.yml) · [Última versão estável](https://github.com/mateusfrmacedo/ZapIA/releases/latest)
+[**Versão 0.6.0 e downloads**](https://github.com/mateusfrmacedo/ZapIA/releases/tag/v0.6.0) · [Compilação do instalador](https://github.com/mateusfrmacedo/ZapIA/actions/workflows/release-mac.yml) · [Última versão estável](https://github.com/mateusfrmacedo/ZapIA/releases/latest)
 
-## Novidades da versão 0.5.1
+## Novidades da versão 0.6.0
+
+- **Downloads com yt-dlp:** escreva `baixar LINK` e receba o vídeo como arquivo/documento, sem recompressão pelo ZapIA.
+- **Progresso no WhatsApp:** aviso de início, percentual e tempo estimado por etapa quando o site fornece esses dados, além do aviso de envio.
+- **Ajuda completa:** `comandos` ou `ajuda` mostra todas as funções, exemplos de palavras e requisitos.
+
+Os recursos da 0.5.1 continuam disponíveis:
 
 - **FigurinhaZap integrado:** transforme fotos e vídeos em figurinhas na mesma conta do WhatsApp.
 - **Comando simples:** envie a mídia com a legenda **figurinha**, ou responda à mídia com essa palavra.
@@ -25,14 +31,14 @@ As figurinhas funcionam sem carregar um modelo de IA.
 
 ## Baixar e instalar
 
-Abra a [página da versão 0.5.1](https://github.com/mateusfrmacedo/ZapIA/releases/tag/v0.5.1)
+Abra a [página da versão 0.6.0](https://github.com/mateusfrmacedo/ZapIA/releases/tag/v0.6.0)
 e procure **ZapIA-apple-silicon.dmg** em **Assets**. Abra o DMG e arraste o ZapIA para **Aplicativos**.
 
 > **Código-fonte não é instalador.** Os links **Source code (zip)** e **Source code (tar.gz)**
 > contêm o projeto para desenvolvimento. O DMG só é anexado depois que a compilação e os testes
 > do pacote terminam com sucesso. Se ainda não estiver listado, acompanhe o
 > [GitHub Actions](https://github.com/mateusfrmacedo/ZapIA/actions/workflows/release-mac.yml).
-> A versão 0.4.1 não inclui as novidades da 0.5.1.
+> A versão 0.4.1 não inclui as novidades da 0.6.0.
 
 Requer **macOS 14+ e Apple Silicon (M1 ou superior)**. O instalador inclui Node, Python, MLX,
 FFmpeg, FFprobe e o bridge; não exige Xcode ou Terminal para usar o app.
@@ -78,7 +84,7 @@ As decisões visuais estão em [DESIGN.md](DESIGN.md).
 <summary>Capturas da interface anterior</summary>
 
 As imagens abaixo são da versão anterior, em modo demonstração com dados fictícios.
-Não representam as telas simplificadas da 0.5.1.
+Não representam as telas simplificadas da 0.6.0.
 
 ![Atendimento da interface anterior](docs/images/atendimento.jpg)
 ![Respostas e atendentes da interface anterior](docs/images/respostas-e-atendentes.jpg)
@@ -172,6 +178,7 @@ Diagnóstico e atividade ficam em **Ajustes → Avançado**.
 
 | Comando | Resultado |
 |---|---|
+| `baixar LINK` ou `download LINK` | Vídeo público como arquivo, com progresso, estimativa e aviso de envio |
 | `figurinha` | Foto em WebP estático; vídeo em figurinha animada com som nativo |
 | `figurinha !sem-audio` | Figurinha sem som |
 | `figurinha !audio-separado` | Figurinha e áudio do vídeo em mensagens separadas |
@@ -199,6 +206,42 @@ feche o FigurinhaZap se estiver usando a mesma conta.
 Os instaladores são compilados e testados no GitHub Actions antes da publicação.
 Para executar pelo código-fonte, use `./scripts/run-mac.sh`. Para gerar um instalador,
 use `./scripts/package-mac.sh` no Mac. Créditos: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+## Baixar vídeos pelo WhatsApp
+
+```text
+baixar https://www.youtube.com/watch?v=SEU_VIDEO
+```
+
+Também aceita `download LINK`, `/baixar LINK` e `/download LINK`.
+Envie um link público de **YouTube, Instagram, TikTok, X/Twitter, Facebook ou Vimeo**.
+O comando funciona nos três modos de atendimento, com a conversa e o controle global ativados.
+
+O bot informa que está buscando o vídeo, envia progresso e tempo restante **estimado por etapa**
+(vídeo/áudio), e avisa **“Estou enviando o arquivo”** antes de anexar o documento.
+Quando o site não permite calcular o tempo, o aviso informa que a estimativa ainda não está disponível.
+As atualizações são espaçadas para não encher a conversa de mensagens.
+
+- **Qualidade:** melhor formato disponível no site; vídeo e áudio são reunidos sem recodificar.
+  O envio é como **documento**, evitando a recompressão do envio comum de vídeos no WhatsApp.
+  O contêiner pode ser MP4, MKV ou WebM, conforme os formatos de origem.
+- **Limites:** um vídeo por comando, até **20 minutos e 250 MB**, com até 10 minutos para concluir o download.
+  Arquivos maiores são recusados; a resolução não é reduzida automaticamente.
+- **Fila:** um download/envio de cada vez, com até três pedidos na fila contando o atual.
+- **Requisitos:** yt-dlp, seu componente EJS, Python, Node e FFmpeg já são incluídos no instalador.
+  Não precisa preparar Qwen para baixar.
+- **Disponibilidade:** alguns sites bloqueiam downloads, exigem login ou mudam suas regras.
+  Esta integração não importa cookies, não autentica contas e não baixa conteúdo protegido por DRM,
+  transmissões ao vivo ou playlists. Use conteúdo que você tenha permissão para baixar.
+- **Controle:** mensagens normais não cancelam o download. Desligar respostas, remover a conversa
+  da seleção ou assumir o atendimento manualmente cancela o trabalho pendente. Arquivos temporários
+  são removidos após o envio ou em caso de falha/cancelamento.
+
+A lista completa de funções e exemplos está no comando **comandos** do WhatsApp e em **Comandos** no app.
+A implementação usa [yt-dlp](https://github.com/yt-dlp/yt-dlp); a coleção
+[media-downloader](https://github.com/topics/media-downloader) foi consultada como referência.
+Para desenvolvimento, instale `video-service/requirements.txt` em um ambiente Python e configure
+`ZAPIA_VIDEO_PYTHON` e `ZAPIA_VIDEO_PYTHONPATH`. O script de empacotamento inclui tudo no DMG.
 
 ## Criar e editar imagens pelo WhatsApp
 
@@ -439,7 +482,7 @@ node --import tsx ../scripts/smoke-persona.mts
 |---|---|
 | SwiftUI macOS (Início, Conversas, Atendimento, Comandos e Ajustes) | Implementado; interface compilada no Mac |
 | FigurinhaZap integrado (WebP estático/animado, som nativo, aviso e ajuda) | Conversões reais e testes do bridge aprovados |
-| DMG 0.5.1 | Disponibilidade em Assets após compilação e teste do pacote no GitHub Actions |
+| DMG 0.6.0 | Disponibilidade em Assets após compilação e teste do pacote no GitHub Actions |
 | Node bridge + Baileys + JSON-RPC (Unix socket) | ✅ |
 | Pipeline (filtro, debounce, cooldown, contexto SQLite, send) | ✅ |
 | `mlx-service` (Python + mlx-lm) + `ManagedReplyEngine` | Runtime incluído; erro visível sem demonstrações automáticas |
@@ -456,6 +499,7 @@ bridge/                # Node + Baileys + pipeline, atendimento, figurinhas e cl
 mlx-service/           # Helper HTTP local (mlx-lm) — Apple Silicon
 protocol/              # JSON-RPC docs + types (TS; espelhado em Swift)
 scripts/run-mac.sh     # Instalar dependências, compilar e abrir no Mac
+video-service/         # Download com yt-dlp e progresso em JSON
 scripts/package-mac.sh # Gerar DMG e ZIP do app
 .github/workflows/     # Compilação, teste e publicação da versão
 DESIGN.md              # Diretrizes da interface
@@ -526,6 +570,8 @@ ZAPIA_TOKEN=dev-token-change-me npm run serve   # estável (sem watch)
 | `ZAPIA_MLX_MANAGED` | automático no Mac; `0` desliga o início automático |
 | `ZAPIA_MLX_PYTHON` | Python incluído no app ou `.venv` do checkout |
 | `ZAPIA_MLX_PYTHONPATH` | Bibliotecas MLX incluídas no app |
+| `ZAPIA_VIDEO_PYTHON` | Python incluído no app |
+| `ZAPIA_VIDEO_PYTHONPATH` | Bibliotecas Python incluídas no app |
 
 **Logout** (`session.logout` / UI) apaga só `ZAPIA_AUTH`. Contexto SQLite fica em `ZAPIA_DATA`.
 

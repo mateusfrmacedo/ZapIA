@@ -18,6 +18,7 @@
 import { migrateLegacyData } from "./compatibility.js";
 import { fileURLToPath } from "node:url";
 import { MlxRuntime } from "./pipeline/mlxRuntime.js";
+import { VideoDownloadService, videoRequest } from "./downloads/service.js";
 import os from "node:os";
 import { randomUUID } from "node:crypto";
 import { AutomationService, broadcastRecipients, parseAutomationConfig } from "./automation/service.js";
@@ -224,11 +225,23 @@ const imageEngine = comfyPort ? new ComfyImageEngine(
 
 const pipeline = new MessagePipeline(
   {
-    routeReply: (msg) => botCommand(msg.text) && automation.canReply(msg.chatId) ? undefined : automation.reply(msg, listChats().find(c=>c.id===msg.chatId)?.name ?? ""),
+    routeReply: (msg) => (botCommand(msg.text) || videoRequest(msg.text)) && automation.canReply(msg.chatId) ? undefined : automation.reply(msg, listChats().find(c=>c.id===msg.chatId)?.name ?? ""),
     onManualMessage: (msg) => automation.manual(msg),
     store: messageStore,
     engine: replyEngine,
     sendText: sendMessage,
+    editProgress: async (chatId, messageId, text) => {
+      if (session) await session.editProgress(chatId, messageId, text);
+      else if (!stubWa) throw new Error("WhatsApp not connected");
+    },
+    downloads: {
+      engine: new VideoDownloadService(),
+      send: async (chatId, file) => {
+        if (session) return session.sendDocument(chatId, file);
+        if (stubWa) return { messageId: `stub-document-${randomUUID()}` };
+        throw new Error("WhatsApp not connected");
+      },
+    },
     stickers: {
       engine: new StickerService(),
       send: async (chatId, sticker, animated, audio, duration) => {
@@ -261,6 +274,7 @@ const rpc = new RpcServer(token, {
   getStatus,
   listChats,
   setAutoReply: ({ chatId, enabled }) => {
+    if (!enabled) pipeline.cancelChat(chatId);
     if (session) session.setAutoReply(chatId, enabled);
     else {
       stubAutoReply.set(chatId, enabled);
@@ -271,6 +285,7 @@ const rpc = new RpcServer(token, {
     return { ok: true as const, chatId, enabled };
   },
   syncSelection: ({ chatIds }) => {
+    for (const previous of selectedChatIds()) if (!chatIds.includes(previous)) pipeline.cancelChat(previous);
     if (session) {
       session.syncSelection(chatIds);
       rpc.notify("pipeline.status", pipeline.getStatus());
