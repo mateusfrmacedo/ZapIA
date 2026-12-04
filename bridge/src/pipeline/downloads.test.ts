@@ -168,3 +168,17 @@ it("delivers files above 250 MB through the WhatsApp document limit and rejects 
     }
   }
 });
+
+it("announces document fallback for oversized normal video/audio without reducing quality", async () => {
+  for (const [ext, size] of [["mp4", 101_000_000], ["mp3", 17_000_000]] as const) {
+    const notices: string[] = [];
+    const service = new VideoDownloadService(() => options, async (_url, folder) => {
+      const output = path.join(folder, `source.${ext}`); await writeFile(output, ""); await truncate(output, size);
+      return { event: "result", path: output, filename: `media.${ext}` };
+    });
+    const result = await service.reply({ url: "https://youtu.be/large", format: ext, delivery: "chat" }, () => true, async text => { notices.push(text); });
+    assert.ok("path" in result); assert.equal(result.delivery, "document");
+    assert.ok(notices.some(text => text.includes("Vou enviar como arquivo")));
+    await result.cleanup();
+  }
+});

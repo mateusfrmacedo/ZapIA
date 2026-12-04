@@ -6,16 +6,20 @@
 
 **WhatsApp com IA local, figurinhas, menus programados e atendimento humano em um único app para Mac.**
 
-[**Versão 0.6.1 e downloads**](https://github.com/mateusfrmacedo/ZapIA/releases/tag/v0.6.1) · [Compilação do instalador](https://github.com/mateusfrmacedo/ZapIA/actions/workflows/release-mac.yml) · [Última versão estável](https://github.com/mateusfrmacedo/ZapIA/releases/latest)
+[**Versão 0.7.0 e downloads**](https://github.com/mateusfrmacedo/ZapIA/releases/tag/v0.7.0) · [Compilação do instalador](https://github.com/mateusfrmacedo/ZapIA/actions/workflows/release-mac.yml) · [Última versão estável](https://github.com/mateusfrmacedo/ZapIA/releases/latest)
 
-## Novidades da versão 0.6.1
+## Novidades da versão 0.7.0
+
+- **Escolha o download:** MP4 ou MOV para vídeo; M4A ou MP3 para só áudio.
+- **Resolução:** melhor disponível, 4K, 2K, 1080p, 720p, 480p ou 360p, sem aumentar o original.
+- **Como receber:** arquivo/documento ou vídeo/áudio direto no chat. O bot pergunta as opções depois do link.
 
 - **Manter conversa ativa:** botão em Conversas para puxar assunto após **5 minutos sem resposta** (intervalo ajustável), com contexto e variação de temas.
 
 - **Vídeos longos:** removidos os limites de 20 minutos e 250 MB; o envio aceita até 2 GB, conforme o WhatsApp.
 - **O que você faz?:** o bot responde “agora eu posso:” com comandos, exemplos e suas funções de IA.
 
-- **Downloads com yt-dlp:** escreva `baixar LINK` e receba o vídeo como arquivo/documento, sem recompressão pelo ZapIA.
+- **Downloads com yt-dlp:** escreva `baixar LINK` e escolha formato, resolução e forma de envio.
 - **Progresso no WhatsApp:** aviso de início, percentual e tempo estimado por etapa quando o site fornece esses dados, além do aviso de envio.
 - **Ajuda completa:** `comandos` ou `ajuda` mostra todas as funções, exemplos de palavras e requisitos.
 
@@ -36,14 +40,14 @@ As figurinhas funcionam sem carregar um modelo de IA.
 
 ## Baixar e instalar
 
-Abra a [página da versão 0.6.1](https://github.com/mateusfrmacedo/ZapIA/releases/tag/v0.6.1)
+Abra a [página da versão 0.7.0](https://github.com/mateusfrmacedo/ZapIA/releases/tag/v0.7.0)
 e procure **ZapIA-apple-silicon.dmg** em **Assets**. Abra o DMG e arraste o ZapIA para **Aplicativos**.
 
 > **Código-fonte não é instalador.** Os links **Source code (zip)** e **Source code (tar.gz)**
 > contêm o projeto para desenvolvimento. O DMG só é anexado depois que a compilação e os testes
 > do pacote terminam com sucesso. Se ainda não estiver listado, acompanhe o
 > [GitHub Actions](https://github.com/mateusfrmacedo/ZapIA/actions/workflows/release-mac.yml).
-> A versão 0.4.1 não inclui as novidades da 0.6.1.
+> A versão 0.4.1 não inclui as novidades da 0.7.0.
 
 Requer **macOS 14+ e Apple Silicon (M1 ou superior)**. O instalador inclui Node, Python, MLX,
 FFmpeg, FFprobe e o bridge; não exige Xcode ou Terminal para usar o app.
@@ -88,7 +92,7 @@ As decisões visuais estão em [DESIGN.md](DESIGN.md).
 <summary>Capturas da interface anterior</summary>
 
 As imagens abaixo são da versão anterior, em modo demonstração com dados fictícios.
-Não representam as telas simplificadas da 0.6.1.
+Não representam as telas simplificadas da 0.7.0.
 
 ![Atendimento da interface anterior](docs/images/atendimento.jpg)
 ![Respostas e atendentes da interface anterior](docs/images/respostas-e-atendentes.jpg)
@@ -221,17 +225,13 @@ Também aceita `download LINK`, `/baixar LINK` e `/download LINK`.
 Envie um link público de **YouTube, Instagram, TikTok, X/Twitter, Facebook ou Vimeo**.
 O comando funciona nos três modos de atendimento, com a conversa e o controle global ativados.
 
-O bot informa que está buscando o vídeo, envia progresso e tempo restante **estimado por etapa**
-(vídeo/áudio), e avisa **“Estou enviando o arquivo”** antes de anexar o documento.
-Quando o site não permite calcular o tempo, o aviso informa que a estimativa ainda não está disponível.
-As atualizações são espaçadas para não encher a conversa de mensagens.
+Depois do link, o bot pergunta o formato (**MP4, MOV, M4A ou MP3**), a resolução máxima para vídeo e a forma de envio (**arquivo ou chat**). Responda por nome ou número; a extração de áudio pula a resolução.
 
-- **Qualidade:** melhor formato disponível no site; vídeo e áudio são reunidos sem recodificar.
-  O envio é como **documento**, evitando a recompressão do envio comum de vídeos no WhatsApp.
-  O contêiner pode ser MP4, MKV ou WebM, conforme os formatos de origem.
-- **Duração:** sem limite de minutos e sem interrupção automática após 10 minutos de download. Um vídeo por comando.
-- **Tamanho:** até **2 GB por arquivo**, o limite de documentos do WhatsApp. A qualidade não é reduzida para caber.
-  Arquivos maiores são recusados; a resolução não é reduzida automaticamente.
+O bot avisa o início, mostra progresso e tempo restante **estimado por etapa** (download e conversão) quando disponível, e avisa antes de enviar. As atualizações são espaçadas.
+
+- **Qualidade:** depende da resolução e do formato escolhidos. Streams compatíveis são copiados; conversão de codec e redução de resolução podem alterar a mídia. Arquivo evita compressão adicional do WhatsApp. MOV no chat usa MP4, conforme informado no menu.
+- **Duração:** sem limite de minutos ou prazo total automático de download. Um vídeo por pedido.
+- **Tamanho:** até **2 GB como arquivo**. Para envio normal, acima de 100 MB (vídeo) ou 16 MB (áudio), o bot avisa e envia como documento. Não reduz a resolução automaticamente para caber.
 - **Fila:** um download/envio de cada vez, com até três pedidos na fila contando o atual.
 - **Requisitos:** yt-dlp, seu componente EJS, Python, Node e FFmpeg já são incluídos no instalador.
   Não precisa preparar Qwen para baixar.
@@ -487,7 +487,7 @@ node --import tsx ../scripts/smoke-persona.mts
 |---|---|
 | SwiftUI macOS (Início, Conversas, Atendimento e Ajustes) | Implementado; interface compilada no Mac |
 | FigurinhaZap integrado (WebP estático/animado, som nativo, aviso e ajuda) | Conversões reais e testes do bridge aprovados |
-| DMG 0.6.1 | Disponibilidade em Assets após compilação e teste do pacote no GitHub Actions |
+| DMG 0.7.0 | Disponibilidade em Assets após compilação e teste do pacote no GitHub Actions |
 | Node bridge + Baileys + JSON-RPC (Unix socket) | ✅ |
 | Pipeline (filtro, debounce, cooldown, contexto SQLite, send) | ✅ |
 | `mlx-service` (Python + mlx-lm) + `ManagedReplyEngine` | Runtime incluído; erro visível sem demonstrações automáticas |
@@ -617,3 +617,19 @@ A IA recebe o histórico real, incluindo a última mensagem do contato mesmo ap�
 Vale nas conversas selecionadas, ou em todos os chats com histórico quando **Responder a todos** estiver ligado. Em grupos, exige **Responder sempre**; **Só quando mencionado** continua aguardando uma menção. Pausas de atendimento humano, seleção de chats e o interruptor geral continuam valendo. Requer **IA pronta**, modo IA ou Menu + IA e app aberto no Mac. Desligar o botão ou o interruptor geral cancela as próximas retomadas.
 
 Pergunte **o que você faz?** no WhatsApp para ver a lista **agora eu posso:** com comandos e exemplos.
+
+### Escolher formato, resolução e envio
+
+Envie **baixar LINK**, **download LINK** ou cole apenas o link público de um vídeo compatível. O bot faz as perguntas no próprio WhatsApp; responda com o número ou o nome da opção.
+
+1. **Formato:** MP4, MOV, M4A ou MP3. M4A e MP3 extraem apenas o áudio.
+2. **Resolução do vídeo:** melhor disponível ou até 2160p (4K), 1440p (2K), 1080p, 720p, 480p ou 360p. Para áudio, essa etapa é pulada. Depende da fonte e nunca aumenta a resolução original; vídeos verticais também respeitam o lado menor.
+3. **Envio:** arquivo/documento ou vídeo/áudio no chat. MOV como arquivo mantém `.mov`; no envio como vídeo no chat, o menu informa a conversão para MP4 compatível.
+
+Exemplo: `baixar LINK` → `mp4` → `720p` → `arquivo`. Para só música: `baixar LINK` → `mp3` → `chat`.
+
+**Arquivo** evita a compressão de mídia do WhatsApp. Conversão de codec/formato e redução de resolução podem modificar a mídia; streams compatíveis são copiados quando possível. O envio normal usa vídeo H.264/AAC ou áudio M4A/MP3. A prévia e a duração são preparadas com o FFmpeg incluído, sem depender de instalação externa.
+
+Como arquivo, permanece o teto de **2 GB**, sem limite de minutos. Para envio normal, mídias acima de 100 MB (vídeo) ou 16 MB (áudio) passam para documento com aviso, sem redução automática para caber. As restrições do WhatsApp e do site continuam valendo.
+
+Durante as escolhas, envie **cancelar** para abandonar ou outro link para começar um novo pedido. As escolhas expiram após 15 minutos sem interação e ficam separadas por pessoa e chat. Em grupos no modo Só quando mencionado, marque o bot também em cada escolha. Os controles de Conversas e as pausas de atendimento continuam valendo.

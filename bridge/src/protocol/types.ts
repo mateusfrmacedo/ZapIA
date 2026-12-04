@@ -34,6 +34,7 @@ export interface Chat {
 }
 
 export interface InboundMessage {
+  senderId?: string;
   /** Explicit mention of this account, verified against WhatsApp JIDs. */
   mentionsBot?: boolean;
   chatId: string;

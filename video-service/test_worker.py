@@ -11,7 +11,7 @@ import threading
 import unittest
 from unittest.mock import patch
 
-from worker import validate_source, validate_public_request, UserError, download_video, MAX_BYTES
+from worker import validate_source, validate_public_request, UserError, download_video, prepare_output, probe_media, MAX_BYTES
 
 
 class PolicyTests(unittest.TestCase):
@@ -52,8 +52,49 @@ class RealDownloadTests(unittest.TestCase):
                 self.assertTrue(any(s["codec_type"] == "audio" for s in streams))
                 self.assertTrue(any(p["event"] == "progress" for p in progress))
                 self.assertEqual(result["event"], "result")
+                for media_format in ("mp4", "mov", "m4a", "mp3"):
+                    with patch("worker.validate_public_request", lambda _: None):
+                        selected = download_video(f"http://127.0.0.1:{server.server_port}/original.mp4", root / ("job-" + media_format), ffmpeg, ffprobe, os.environ.get("DOWNLOAD_TEST_NODE", "node"), report=progress.append, validator=lambda _: None, media_format=media_format, resolution="720", delivery="chat" if media_format == "mp4" else "document")
+                    self.assertEqual(Path(selected["path"]).suffix, "." + media_format)
+                    if media_format == "mp4": self.assertTrue(selected["thumbnail"])
+                    streams = probe_media(Path(selected["path"]), ffprobe)["streams"]
+                    self.assertEqual(any(s["codec_type"] == "video" for s in streams), media_format in ("mp4", "mov"))
             finally:
                 server.shutdown(); server.server_close(); thread.join()
+
+    def test_converts_mp4_mov_m4a_mp3_and_preserves_audio_and_video_dimensions(self):
+        ffmpeg, ffprobe = os.environ["DOWNLOAD_TEST_FFMPEG"], os.environ["DOWNLOAD_TEST_FFPROBE"]
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "source.mkv"
+            subprocess.run([ffmpeg, "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=640x480:r=8:d=1", "-f", "lavfi", "-i", "sine=frequency=440:duration=1", "-c:v", "mpeg4", "-threads", "1", "-c:a", "libmp3lame", "-shortest", str(source)], check=True)
+            for media_format in ("mp4", "mov", "m4a", "mp3"):
+                progress = []
+                output, metadata = prepare_output(source, ffmpeg, ffprobe, media_format, "360", "document", progress.append)
+                self.assertEqual(output.suffix, "." + media_format)
+                streams = metadata["streams"]
+                self.assertTrue(any(s["codec_type"] == "audio" for s in streams))
+                video = next((s for s in streams if s["codec_type"] == "video"), None)
+                if media_format in ("mp4", "mov"):
+                    self.assertIsNotNone(video); self.assertEqual((video["width"], video["height"]), (480, 360))
+                    self.assertEqual(video["codec_name"], "h264")
+                else:
+                    self.assertIsNone(video)
+                self.assertTrue(any(p["phase"] == "convertendo" for p in progress))
+            output, metadata = prepare_output(source, ffmpeg, ffprobe, "mov", "best", "chat", lambda _: None)
+            self.assertEqual(output.suffix, ".mp4")
+            video = next(s for s in metadata["streams"] if s["codec_type"] == "video")
+            self.assertEqual((video["width"], video["height"]), (640, 480))
+
+    def test_mp4_copy_does_not_upscale_or_reencode_compatible_source(self):
+        ffmpeg, ffprobe = os.environ["DOWNLOAD_TEST_FFMPEG"], os.environ["DOWNLOAD_TEST_FFPROBE"]
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "source.mp4"
+            subprocess.run([ffmpeg, "-v", "error", "-y", "-f", "lavfi", "-i", "color=s=120x160:d=1:r=5", "-f", "lavfi", "-i", "sine=duration=1", "-c:v", "libx264", "-threads", "1", "-c:a", "aac", "-shortest", str(source)], check=True)
+            before = hashlib.sha256(source.read_bytes()).digest()
+            output, metadata = prepare_output(source, ffmpeg, ffprobe, "mp4", "1080", "document", lambda _: None)
+            self.assertEqual(hashlib.sha256(output.read_bytes()).digest(), before)
+            video = next(s for s in metadata["streams"] if s["codec_type"] == "video")
+            self.assertEqual((video["width"], video["height"]), (120, 160))
 
     def test_accepts_long_videos_above_old_size_limit_and_up_to_whatsapp_limit(self):
         class FakeYDL:

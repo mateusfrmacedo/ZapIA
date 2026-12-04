@@ -5,6 +5,7 @@
  * Anti-loop: never reply to fromMe. Cooldown per chat after a successful send.
  */
 
+import type { DownloadChoices, DownloadChoice } from "../downloads/choices.js";
 import { KEEP_CONVERSATION_PROMPT, followUpPrompt } from "./followUps.js";
 import { createHash } from "node:crypto";
 import { EventEmitter } from "node:events";
@@ -26,13 +27,13 @@ import {
 
 import { CREATING_STICKER, botCommand, type DownloadSticker, type StickerService } from "../stickers/service.js";
 
-import { videoRequest, SENDING_VIDEO, type VideoDownloadService, type VideoReply } from "../downloads/service.js";
+import { videoRequest, SENDING_VIDEO, type VideoDownloadService, type VideoReply, type DownloadRequest } from "../downloads/service.js";
 
 export type SendTextFn = (chatId: string, text: string) => Promise<{ messageId: string }>;
-type PendingMessage = InboundMessage & { followUp?: boolean; downloadImage?: DownloadImage; downloadSticker?: DownloadSticker };
+type PendingMessage = InboundMessage & { followUp?: boolean; downloadChoice?: DownloadChoice; downloadImage?: DownloadImage; downloadSticker?: DownloadSticker };
 
 export type PipelineDeps = {
-  routeReply?: (msg: InboundMessage) => string | null | undefined;
+  routeReply?: (msg: InboundMessage, command?: "download") => string | null | undefined;
   onManualMessage?: (msg: InboundMessage) => void;
   canFollowUp?: (chatId: string) => boolean;
   store: MessageStore;
@@ -49,8 +50,10 @@ export type PipelineDeps = {
     sendAudio: (chatId: string, audio: Buffer) => Promise<{ messageId: string }>;
   };
   downloads?: {
+    choices?: DownloadChoices;
+    canReply?: (chatId: string) => boolean;
     engine: Pick<VideoDownloadService, "reply">;
-    send: (chatId: string, file: { path: string; filename: string; mimeType: string }) => Promise<{ messageId: string }>;
+    send: (chatId: string, file: { path: string; filename: string; mimeType: string; delivery?: "document" | "chat"; duration?: number; width?: number; height?: number; jpegThumbnail?: Buffer }) => Promise<{ messageId: string }>;
   };
   /** Returns whether chatId is in the selected auto-reply set. */
   isSelected: (chatId: string) => boolean;
@@ -159,7 +162,7 @@ export class MessagePipeline extends EventEmitter {
 
   private followUpAllowed(chatId: string): boolean {
     const group = this.isGroupFn?.(chatId) ?? chatId.endsWith("@g.us");
-    return this.enabled && this.keepConversationAlive && this.isSelected(chatId)
+    return this.enabled && this.keepConversationAlive && this.isSelected(chatId) && !this.downloads?.choices?.hasPending(chatId)
       && (!group || (this.allowGroups && !this.groupMentionsOnly))
       && (this.canFollowUp?.(chatId) ?? true);
   }
@@ -228,6 +231,7 @@ export class MessagePipeline extends EventEmitter {
   setEnabled(enabled: boolean): PipelineStatus {
     this.enabled = enabled;
     this.syncFollowUps();
+    if (!enabled) this.downloads?.choices?.clear();
     if (!enabled) {
       this.downloadEpoch++;
       this.clearDebounces();
@@ -286,7 +290,10 @@ export class MessagePipeline extends EventEmitter {
       this.clearDebounces();
       this.setPhase("idle");
     }
-    if (followUpChanged) this.syncFollowUps();
+    if (followUpChanged) {
+      this.downloads?.choices?.clear();
+      this.syncFollowUps();
+    }
     this.emitStatus();
     return this.getStatus();
   }
@@ -370,8 +377,9 @@ export class MessagePipeline extends EventEmitter {
 
     this.clearFollowUp(msg.chatId);
     this.followUpTopics.delete(msg.chatId);
-    const pending = { ...msg, downloadImage: meta?.downloadImage, downloadSticker: meta?.downloadSticker };
-    if (this.downloads && videoRequest(msg.text)) {
+    const downloadChoice = this.downloads?.choices && (this.downloads.canReply?.(msg.chatId) ?? true) ? this.downloads.choices.handle(msg) : undefined;
+    const pending = { ...msg, downloadChoice, downloadImage: meta?.downloadImage, downloadSticker: meta?.downloadSticker };
+    if (this.downloads && (downloadChoice || (!this.downloads.choices && videoRequest(msg.text)))) {
       const timer = this.debounceTimers.get(msg.chatId);
       if (timer) clearTimeout(timer);
       this.debounceTimers.delete(msg.chatId);
@@ -383,11 +391,13 @@ export class MessagePipeline extends EventEmitter {
 
   cancelPending(): void {
     this.downloadEpoch++; this.clearDebounces();
+    this.downloads?.choices?.clear();
     this.followUpEpoch++;
     for (const chatId of this.followUpTimers.keys()) this.clearFollowUp(chatId);
   }
 
   cancelChat(chatId: string): void {
+    this.downloads?.choices?.clear(chatId);
     this.clearFollowUp(chatId);
     this.followUpTopics.delete(chatId);
     this.downloadChatEpochs.set(chatId, (this.downloadChatEpochs.get(chatId) ?? 0) + 1);
@@ -476,10 +486,10 @@ export class MessagePipeline extends EventEmitter {
       return;
     }
 
-    const downloadRequest = this.downloads ? videoRequest(msg.text) : undefined;
+    const downloadRequest: DownloadRequest | undefined = msg.downloadChoice && "request" in msg.downloadChoice ? msg.downloadChoice.request : this.downloads && !this.downloads.choices ? videoRequest(msg.text) : undefined;
     const last = this.lastSentAt.get(msg.chatId) ?? 0;
     const since = Date.now() - last;
-    if (!downloadRequest && (since < this.cooldownMs || this.sendingChats.has(msg.chatId))) {
+    if (!downloadRequest && !msg.downloadChoice && (since < this.cooldownMs || this.sendingChats.has(msg.chatId))) {
       // A send/configuration may have changed the deadline since the timer was set.
       this.scheduleReply(msg);
       return;
@@ -506,8 +516,9 @@ export class MessagePipeline extends EventEmitter {
       this.emitStatus();
 
       if (msg.followUp && !isCurrent()) return;
-      const routed = msg.followUp ? undefined : this.routeReply?.(msg);
+      const routed = msg.followUp ? undefined : this.routeReply?.(msg, msg.downloadChoice ? "download" : undefined);
       if (routed === null) return;
+      const choiceText = msg.downloadChoice && "text" in msg.downloadChoice ? msg.downloadChoice.text : undefined;
       let progressMessageId: string | undefined;
       const notifyProgress = async (text: string) => {
         if (!isCurrent()) return;
@@ -534,11 +545,11 @@ export class MessagePipeline extends EventEmitter {
       if (downloadRequest && this.downloads && routed === undefined) {
         downloaded = await this.downloads.engine.reply(downloadRequest, isCurrent, notifyProgress);
       }
-      const sticker = !downloaded && this.stickers && routed === undefined && botCommand(msg.text)
+      const sticker = !choiceText && !downloaded && this.stickers && routed === undefined && botCommand(msg.text)
         ? await this.stickers.engine.reply(msg.text, isCurrent, msg.downloadSticker, () => notifyProgress(CREATING_STICKER)) : undefined;
-      const request = !downloaded && !sticker && this.images && routed === undefined ? imageRequest(msg.text, Boolean(msg.downloadImage)) : undefined;
+      const request = !choiceText && !downloaded && !sticker && this.images && routed === undefined ? imageRequest(msg.text, Boolean(msg.downloadImage)) : undefined;
       const media = request && this.images ? await this.images.engine.reply(request, isCurrent, msg.downloadImage) : undefined;
-      const reply = (downloaded ? ("path" in downloaded ? downloaded.description : downloaded.text) : sticker ? ("sticker" in sticker ? sticker.description : sticker.text) : media ? ("image" in media ? media.description : media.text) : routed ??
+      const reply = (choiceText ?? (downloaded ? ("path" in downloaded ? downloaded.description : downloaded.text) : sticker ? ("sticker" in sticker ? sticker.description : sticker.text) : media ? ("image" in media ? media.description : media.text) : routed ??
         await this.engine.generate({
           chatId: msg.chatId,
           systemPrompt: this.systemPrompt + (this.keepConversationAlive ? "\n\n" + KEEP_CONVERSATION_PROMPT : ""),
@@ -546,7 +557,7 @@ export class MessagePipeline extends EventEmitter {
           contextString: msg.followUp ? this.store.followUpContext(msg.chatId, this.contextSize).map(m => `${m.fromMe ? "eu" : "contato"}: ${m.text}`).join("\n") : this.store.buildContextString(msg.chatId, this.contextSize),
           latestUserText: msg.text,
         })
-      ).trim();
+      )).trim();
 
       if (!reply) {
         throw new Error("Resposta vazia do motor");
@@ -561,7 +572,7 @@ export class MessagePipeline extends EventEmitter {
 
       if (!isCurrent()) return;
 
-      if (downloaded && "path" in downloaded) await notifyProgress(SENDING_VIDEO);
+      if (downloaded && "path" in downloaded) await notifyProgress(downloaded.delivery === "chat" ? "Download concluído. Estou enviando a mídia no chat…" : SENDING_VIDEO);
       if (!isCurrent()) return;
       this.activeReplies.set(job, "sending");
       this.beginSend(msg.chatId);
@@ -624,7 +635,7 @@ export class MessagePipeline extends EventEmitter {
       const busy = (this.busyChats.get(msg.chatId) ?? 1) - 1;
       if (busy > 0) this.busyChats.set(msg.chatId, busy); else this.busyChats.delete(msg.chatId);
       this.activeReplies.delete(job);
-      if (isCurrent()) this.scheduleFollowUp(msg.chatId);
+      if (isCurrent() && !this.downloads?.choices?.hasPending(msg.chatId)) this.scheduleFollowUp(msg.chatId);
       if (this.chatGenerations.get(msg.chatId) === gen) this.chatGenerations.delete(msg.chatId);
       this.finishIdleIfQuiet();
     }

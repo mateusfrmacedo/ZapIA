@@ -18,6 +18,7 @@
 import { migrateLegacyData } from "./compatibility.js";
 import { fileURLToPath } from "node:url";
 import { MlxRuntime } from "./pipeline/mlxRuntime.js";
+import { DownloadChoices } from "./downloads/choices.js";
 import { VideoDownloadService, videoRequest } from "./downloads/service.js";
 import os from "node:os";
 import { randomUUID } from "node:crypto";
@@ -225,7 +226,7 @@ const imageEngine = comfyPort ? new ComfyImageEngine(
 
 const pipeline = new MessagePipeline(
   {
-    routeReply: (msg) => (botCommand(msg.text) || videoRequest(msg.text)) && automation.canReply(msg.chatId) ? undefined : automation.reply(msg, listChats().find(c=>c.id===msg.chatId)?.name ?? ""),
+    routeReply: (msg, command) => (command === "download" || botCommand(msg.text) || videoRequest(msg.text)) && automation.canReply(msg.chatId) ? undefined : automation.reply(msg, listChats().find(c=>c.id===msg.chatId)?.name ?? ""),
     onManualMessage: (msg) => automation.manual(msg),
     canFollowUp: (chatId) => getStatus().state === "connected" && automation.canKeepConversation(chatId),
     store: messageStore,
@@ -236,9 +237,11 @@ const pipeline = new MessagePipeline(
       else if (!stubWa) throw new Error("WhatsApp not connected");
     },
     downloads: {
+      choices: new DownloadChoices(),
+      canReply: (chatId) => automation.canReply(chatId),
       engine: new VideoDownloadService(),
       send: async (chatId, file) => {
-        if (session) return session.sendDocument(chatId, file);
+        if (session) return file.delivery === "chat" ? session.sendDownloadedMedia(chatId, file) : session.sendDocument(chatId, file);
         if (stubWa) return { messageId: `stub-document-${randomUUID()}` };
         throw new Error("WhatsApp not connected");
       },
