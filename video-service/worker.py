@@ -91,8 +91,9 @@ def prepare_output(source: Path, ffmpeg: str, ffprobe: str, media_format: str, r
     if video and not audio_only and resolution != "best":
         width, height = int(video.get("width") or 0), int(video.get("height") or 0)
         if min(width, height) > int(resolution):
-            ratio = int(resolution) / min(width, height)
-            resize = f"scale={max(2, int(width * ratio) // 2 * 2)}:{max(2, int(height * ratio) // 2 * 2)}"
+            # Evaluate dimensions after FFmpeg applies camera rotation metadata.
+            size = int(resolution)
+            resize = f"scale=w='if(gte(iw,ih),-2,{size})':h='if(gte(iw,ih),{size},-2)'"
     video_copy = bool(video and video.get("codec_name") == "h264" and not resize and (delivery != "chat" or video.get("pix_fmt") in ("yuv420p", "yuvj420p")))
     audio_copy = bool(audio and audio.get("codec_name") == ("mp3" if target_format == "mp3" else "aac"))
     if source.suffix.lower() == "." + target_format and not resize and (

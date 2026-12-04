@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import struct
 import tempfile
 import threading
 import unittest
@@ -84,6 +85,22 @@ class RealDownloadTests(unittest.TestCase):
             self.assertEqual(output.suffix, ".mp4")
             video = next(s for s in metadata["streams"] if s["codec_type"] == "video")
             self.assertEqual((video["width"], video["height"]), (640, 480))
+
+    def test_keeps_portrait_aspect_after_camera_rotation_and_resolution_change(self):
+        ffmpeg, ffprobe = os.environ["DOWNLOAD_TEST_FFMPEG"], os.environ["DOWNLOAD_TEST_FFPROBE"]
+        with tempfile.TemporaryDirectory() as folder:
+            flat, rotated = Path(folder) / "flat.mp4", Path(folder) / "rotated.mp4"
+            subprocess.run([ffmpeg, "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=640x480:r=5:d=1", "-c:v", "libx264", "-threads", "1", str(flat)], check=True)
+            # Write an actual camera rotation matrix; -metadata rotate is ignored by newer FFmpeg.
+            data = bytearray(flat.read_bytes())
+            track = data.index(b"tkhd")
+            self.assertEqual(data[track + 4], 0)
+            matrix = track + 44
+            data[matrix:matrix + 36] = struct.pack(">9i", 0, -65536, 0, 65536, 0, 0, 0, 0, 1073741824)
+            rotated.write_bytes(data)
+            output, metadata = prepare_output(rotated, ffmpeg, ffprobe, "mp4", "360", "chat", lambda _: None)
+            video = next(s for s in metadata["streams"] if s["codec_type"] == "video")
+            self.assertEqual((video["width"], video["height"]), (360, 480))
 
     def test_mp4_copy_does_not_upscale_or_reencode_compatible_source(self):
         ffmpeg, ffprobe = os.environ["DOWNLOAD_TEST_FFMPEG"], os.environ["DOWNLOAD_TEST_FFPROBE"]
