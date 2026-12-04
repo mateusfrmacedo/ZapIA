@@ -30,6 +30,10 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           version: '0.9.12'
+      - uses: actions/cache@v4
+        with:
+          path: .zapia/rembg-models
+          key: rembg-u2net-60024c5c889badc19c04ad937298a77b
       - name: Conferir arquitetura
         run: |
           test "$(uname -m)" = arm64
@@ -43,6 +47,8 @@ jobs:
         run: ./scripts/smoke-mlx-package.sh
       - name: Testar yt-dlp incluído sem recompressão
         run: ./scripts/smoke-download-package.sh
+      - name: Testar remoção de fundo real e offline
+        run: ./scripts/smoke-rembg-package.sh
       - name: Guardar instaladores
         uses: actions/upload-artifact@v4
         with:

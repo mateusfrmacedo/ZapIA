@@ -105,14 +105,14 @@ it("caches history but emits only live messages received after startup", async t
   assert.equal(h.session.listChats().length,1);
 });
 
-it("passes image references from captions and quoted photos to the pipeline", async (t) => {
+it("passes background-removal photos and image documents from captions and replies", async (t) => {
   const { session, sockets } = setup(t);
   await session.start();
   const { ev } = sockets[0]!;
   ev.emit("connection.update", { connection: "open" });
   const incoming: WhatsAppSessionEvents["inbound"][] = [];
   session.on("inbound", (...args) => incoming.push(args));
-  const photo = { mimetype: "image/jpeg", fileLength: 11 * 1024 * 1024 };
+  const photo = { mimetype: "image/jpeg", fileLength: 21 * 1024 * 1024 };
   const key = { remoteJid: "test@s.whatsapp.net", fromMe: false };
   const messageTimestamp = Math.floor(Date.now() / 1000);
   ev.emit("messages.upsert", {
@@ -120,30 +120,34 @@ it("passes image references from captions and quoted photos to the pipeline", as
     messages: [
       {
         key: { ...key, id: "caption" }, messageTimestamp,
-        message: { imageMessage: { ...photo, caption: "Troque o fundo" } },
+        message: { imageMessage: { ...photo, caption: "remover fundo" } },
       },
       {
         key: { ...key, id: "reply" }, messageTimestamp,
         message: { extendedTextMessage: {
-          text: "/editar Remova o fundo",
+          text: "remover fundo",
           contextInfo: { stanzaId: "original", quotedMessage: { imageMessage: photo } },
         } },
       },
+      { key: { ...key, id: "document" }, messageTimestamp,
+        message: { documentMessage: { ...photo, caption: "remover fundo", fileName: "foto.jpg" } } },
+      { key: { ...key, id: "quoted-document" }, messageTimestamp,
+        message: { extendedTextMessage: { text: "remover fundo", contextInfo: { stanzaId: "original-doc", quotedMessage: { documentMessage: { ...photo, fileName: "foto.jpg" } } } } } },
       {
         key: { ...key, id: "text" }, messageTimestamp,
-        message: { conversation: "/imagem um gato astronauta" },
+        message: { conversation: "texto sem imagem" },
       },
     ],
   });
   assert.deepEqual(incoming.map(([msg]) => msg.text), [
-    "Troque o fundo", "/editar Remova o fundo", "/imagem um gato astronauta",
+    "remover fundo", "remover fundo", "remover fundo", "remover fundo", "texto sem imagem",
   ]);
-  for (const [, download] of incoming.slice(0, 2)) {
+  for (const [, download] of incoming.slice(0, 4)) {
     assert.ok(download);
     // Oversized media is rejected from metadata before any network download.
     assert.deepEqual(await download(), { bytes: Buffer.alloc(0), mimeType: "image/jpeg" });
   }
-  assert.equal(incoming[2]?.[1], undefined);
+  assert.equal(incoming[4]?.[1], undefined);
 });
 
 it("provides sticker downloads for captions and replies, excluding view-once media", async t => {

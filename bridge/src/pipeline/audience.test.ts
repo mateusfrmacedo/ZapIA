@@ -55,6 +55,8 @@ it("audience changes cancel replies already being generated", async t => {
 it("only the account's explicit PN/device or LID mention activates groups and leaves commands readable", () => {
   const msg = (text: string, mentionedJid: string[]): WAMessage => ({ key: { remoteJid: "group@g.us" }, message: { extendedTextMessage: { text, contextInfo: { mentionedJid } } } });
   const own = ["5511999999999:4@s.whatsapp.net", "123456789@lid"];
+  const document: WAMessage = { key: { remoteJid: "group@g.us" }, message: { documentMessage: { caption: "@5511999999999 remover fundo", mimetype: "image/png", contextInfo: { mentionedJid: ["5511999999999@s.whatsapp.net"] } } } };
+  assert.deepEqual(botMention(document, own, "@5511999999999 remover fundo"), { text: "remover fundo", mentionsBot: true });
   assert.deepEqual(botMention(msg("@5511999999999 comandos", ["5511999999999@s.whatsapp.net"]), own, "@5511999999999 comandos"), { mentionsBot: true, text: "comandos" });
   assert.deepEqual(botMention(msg("figurinha @123456789", ["123456789@lid"]), own, "figurinha @123456789"), { mentionsBot: true, text: "figurinha" });
   assert.equal(botMention(msg("@999 oi", ["999@s.whatsapp.net"]), own, "@999 oi").mentionsBot, false);
