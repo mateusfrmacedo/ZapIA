@@ -5,9 +5,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { mediaConfig } from "../stickers/service.js";
 
-export const MAX_VIDEO_BYTES = 250 * 1024 * 1024;
+export const MAX_VIDEO_BYTES = 2_000_000_000;
 export const SENDING_VIDEO = "Download concluído. Estou enviando o arquivo com a qualidade original…";
-export const DOWNLOAD_HELP = "Escreva baixar e o link público de um vídeo. Exemplo: baixar https://www.youtube.com/watch?v=VIDEO\nAceita YouTube, Instagram, TikTok, X/Twitter, Facebook e Vimeo. Um vídeo por vez, até 20 minutos e 250 MB, enviado como arquivo sem recompressão.";
+export const DOWNLOAD_HELP = "Escreva baixar e o link público de um vídeo. Exemplo: baixar https://www.youtube.com/watch?v=VIDEO\nAceita YouTube, Instagram, TikTok, X/Twitter, Facebook e Vimeo. Um vídeo por vez, sem limite de duração e com até 2 GB por arquivo (limite do WhatsApp), enviado como arquivo sem recompressão.";
 export function videoRequest(text: string): { url?: string; error?: string } | undefined {
   const match = text.trim().match(/^[!/]?(?:baixar|download)(?:\s+([\s\S]+))?$/i);
   if (!match) return;
@@ -55,7 +55,10 @@ async function runWorker(url: string, folder: string, options: VideoOptions, cur
     let buffer = "", diagnostics = "", result: WorkerResult | undefined;
     let failure: Error | undefined;
     const kill = () => { try { if (child.pid) process.kill(-child.pid, "SIGKILL"); } catch { child.kill("SIGKILL"); } };
-    const timeout = setTimeout(() => { failure = new Error("O download excedeu 10 minutos. Tente um vídeo menor ou outra hora."); kill(); }, options.timeoutMs ?? 600_000);
+    // No default wall-clock deadline: long videos and slow connections can finish.
+    const timeout = options.timeoutMs == null ? undefined : setTimeout(() => {
+      failure = new Error("O download excedeu o tempo configurado."); kill();
+    }, options.timeoutMs);
     const cancel = setInterval(() => { if (!current()) { failure = new Error("Download cancelado."); kill(); } }, 500);
     const finish = () => { clearTimeout(timeout); clearInterval(cancel); };
     child.stdout.on("data", bytes => {
@@ -118,7 +121,7 @@ export class VideoDownloadService {
         const output = await realpath(result.path), root = await realpath(folder);
         if (!output.startsWith(root + path.sep)) throw new Error("Arquivo de download inválido.");
         const info = await stat(output);
-        if (!info.isFile() || !info.size || info.size > MAX_VIDEO_BYTES) throw new Error("O vídeo ultrapassa 250 MB. Tente um arquivo menor.");
+        if (!info.isFile() || !info.size || info.size > MAX_VIDEO_BYTES) throw new Error("O vídeo ultrapassa os 2 GB aceitos pelo WhatsApp. Tente um arquivo menor.");
         const filename = path.basename(String(result.filename)).replace(/[\x00-\x1f]/g, "").slice(0, 180);
         let release!: () => void;
         const released = new Promise<void>(resolve => { release = resolve; });

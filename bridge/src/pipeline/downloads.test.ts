@@ -1,9 +1,9 @@
 import { it } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, writeFile, access, rm } from "node:fs/promises";
+import { mkdtemp, writeFile, access, rm, truncate } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { VideoDownloadService, videoRequest, progressText, SENDING_VIDEO, type VideoOptions } from "../downloads/service.js";
+import { VideoDownloadService, videoRequest, progressText, SENDING_VIDEO, type VideoOptions, MAX_VIDEO_BYTES } from "../downloads/service.js";
 import { MessagePipeline } from "./pipeline.js";
 import { MessageStore } from "./messageStore.js";
 
@@ -151,4 +151,20 @@ it("does not coalesce two explicit download commands during the conversation deb
   t.after(() => { pipeline.setEnabled(false); store.close(); });
   for (const id of ["one", "two"]) pipeline.handleInbound({ chatId: "test", messageId: id, text: `baixar https://youtu.be/${id}`, fromMe: false, timestamp: Date.now() });
   await tick(); assert.deepEqual(received, ["https://youtu.be/one", "https://youtu.be/two"]);
+});
+
+it("delivers files above 250 MB through the WhatsApp document limit and rejects larger files", async () => {
+  for (const size of [300 * 1024 * 1024, MAX_VIDEO_BYTES, MAX_VIDEO_BYTES + 1]) {
+    const service = new VideoDownloadService(() => options, async (_url, folder) => {
+      const output = path.join(folder, "source.mp4");
+      await writeFile(output, ""); await truncate(output, size);
+      return { event: "result", path: output, filename: "long.mp4" };
+    });
+    const result = await service.reply({ url: "https://youtu.be/long" }, () => true, async () => {});
+    if (size <= MAX_VIDEO_BYTES) {
+      assert.ok("path" in result); await result.cleanup();
+    } else {
+      assert.ok("text" in result); assert.match(result.text, /2 GB.*WhatsApp/);
+    }
+  }
 });

@@ -185,7 +185,7 @@ it("sends downloaded videos as documents and edits the progress message", async 
   assert.deepEqual(sent[0]!.content.document, { url: "/tmp/video.mp4" });
   assert.equal(sent[0]!.content.video, undefined);
   assert.equal(sent[0]!.content.fileName, "video.mp4");
-  assert.equal(sent[0]!.options.mediaUploadTimeoutMs, 300_000);
+  assert.equal(sent[0]!.options.mediaUploadTimeoutMs, 3_600_000);
   await h.session.editProgress("test@s.whatsapp.net", "progress-id", "Enviando arquivo…");
   assert.equal(sent[1]!.content.edit.id, "progress-id");
 });

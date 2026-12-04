@@ -6,6 +6,8 @@ import Combine
 /// `chats.syncSelection` / `chats.setAutoReply`. Global kill switch mirrored via `pipeline.setEnabled`.
 @MainActor
 final class AppStore: ObservableObject {
+    private static let keepAliveKey = "zapia.keepConversationAlive"
+    private static let followUpMinutesKey = "zapia.followUpIntervalMinutes"
     private static let allIncomingKey = "zapia.replyToAllIncoming"
     private static let groupModeKey = "zapia.groupReplyMode"
     private static let selectedKey = "zapia.selectedChatIDs"
@@ -58,6 +60,14 @@ final class AppStore: ObservableObject {
     /// Global kill switch (default off — user must opt in).
     @Published var autoReplyEnabled: Bool {
         didSet { UserDefaults.standard.set(autoReplyEnabled, forKey: Self.autoReplyEnabledKey) }
+    }
+
+    @Published var keepConversationAlive: Bool {
+        didSet { UserDefaults.standard.set(keepConversationAlive, forKey: Self.keepAliveKey) }
+    }
+
+    @Published var followUpIntervalMinutes: Int {
+        didSet { UserDefaults.standard.set(followUpIntervalMinutes, forKey: Self.followUpMinutesKey) }
     }
 
     @Published var replyToAllIncoming: Bool {
@@ -113,6 +123,9 @@ final class AppStore: ObservableObject {
         let saved = UserDefaults.standard.stringArray(forKey: Self.selectedKey) ?? []
         selectedChatIDs = Set(saved)
         autoReplyEnabled = UserDefaults.standard.bool(forKey: Self.autoReplyEnabledKey)
+        keepConversationAlive = UserDefaults.standard.bool(forKey: Self.keepAliveKey)
+        let savedInterval = UserDefaults.standard.integer(forKey: Self.followUpMinutesKey)
+        followUpIntervalMinutes = savedInterval > 0 ? min(1440, savedInterval) : 5
         replyToAllIncoming = UserDefaults.standard.bool(forKey: Self.allIncomingKey)
         let savedGroupMode = UserDefaults.standard.string(forKey: Self.groupModeKey) ?? "off"
         groupReplyMode = ["off", "mentions", "all"].contains(savedGroupMode) ? savedGroupMode : "off"

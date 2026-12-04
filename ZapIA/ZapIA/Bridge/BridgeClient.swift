@@ -431,6 +431,8 @@ final class BridgeClient: ObservableObject {
                     debounceMs: store.debounceMs,
                     cooldownMs: store.cooldownMs,
                     contextSize: store.contextMessageCount,
+                    keepConversationAlive: store.keepConversationAlive,
+                    followUpIntervalMs: store.followUpIntervalMinutes * 60_000,
                     replyToAllIncoming: store.replyToAllIncoming,
                     groupMentionsOnly: store.groupReplyMode == "mentions",
                     allowGroups: store.groupReplyMode != "off",
@@ -501,6 +503,17 @@ final class BridgeClient: ObservableObject {
         await syncResponseAudience()
     }
 
+    func setKeepConversationAlive(_ enabled: Bool) async {
+        store?.keepConversationAlive = enabled
+        if enabled { store?.autoReplyEnabled = true }
+        await syncResponseAudience()
+    }
+
+    func setFollowUpInterval(_ minutes: Int) async {
+        store?.followUpIntervalMinutes = min(1440, max(1, minutes))
+        await syncResponseAudience()
+    }
+
     private func syncResponseAudience() async {
         guard let store else { return }
         do {
@@ -508,6 +521,8 @@ final class BridgeClient: ObservableObject {
                 method: BridgeRPC.Method.pipelineConfigure,
                 params: PipelineConfigureParams(
                     enabled: store.autoReplyEnabled,
+                    keepConversationAlive: store.keepConversationAlive,
+                    followUpIntervalMs: store.followUpIntervalMinutes * 60_000,
                     replyToAllIncoming: store.replyToAllIncoming,
                     groupMentionsOnly: store.groupReplyMode == "mentions",
                     allowGroups: store.groupReplyMode != "off"

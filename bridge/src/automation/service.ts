@@ -98,6 +98,9 @@ export class AutomationService {
     const s = this.conversations[chatId];
     return !s?.human && !(s?.pauseUntil && s.pauseUntil > this.now().getTime());
   }
+  canKeepConversation(chatId: string): boolean {
+    return this.config.mode !== 'menu' && this.canReply(chatId) && this.inOffice();
+  }
   manual(msg: InboundMessage): void {
     if (msg.text.trim().toLowerCase() === '!encerrar') {
       delete this.conversations[msg.chatId];

@@ -6,9 +6,14 @@
 
 **WhatsApp com IA local, figurinhas, menus programados e atendimento humano em um único app para Mac.**
 
-[**Versão 0.6.0 e downloads**](https://github.com/mateusfrmacedo/ZapIA/releases/tag/v0.6.0) · [Compilação do instalador](https://github.com/mateusfrmacedo/ZapIA/actions/workflows/release-mac.yml) · [Última versão estável](https://github.com/mateusfrmacedo/ZapIA/releases/latest)
+[**Versão 0.6.1 e downloads**](https://github.com/mateusfrmacedo/ZapIA/releases/tag/v0.6.1) · [Compilação do instalador](https://github.com/mateusfrmacedo/ZapIA/actions/workflows/release-mac.yml) · [Última versão estável](https://github.com/mateusfrmacedo/ZapIA/releases/latest)
 
-## Novidades da versão 0.6.0
+## Novidades da versão 0.6.1
+
+- **Manter conversa ativa:** botão em Conversas para puxar assunto após **5 minutos sem resposta** (intervalo ajustável), com contexto e variação de temas.
+
+- **Vídeos longos:** removidos os limites de 20 minutos e 250 MB; o envio aceita até 2 GB, conforme o WhatsApp.
+- **O que você faz?:** o bot responde “agora eu posso:” com comandos, exemplos e suas funções de IA.
 
 - **Downloads com yt-dlp:** escreva `baixar LINK` e receba o vídeo como arquivo/documento, sem recompressão pelo ZapIA.
 - **Progresso no WhatsApp:** aviso de início, percentual e tempo estimado por etapa quando o site fornece esses dados, além do aviso de envio.
@@ -22,7 +27,7 @@ Os recursos da 0.5.1 continuam disponíveis:
 - **Aviso de criação restaurado:** o bot informa “Estou criando sua figurinha. Aguarde um instante…” antes da conversão.
 - **Qwen/MLX pelo app:** Python e MLX incluídos; o serviço inicia junto do modelo, sem Terminal separado.
 - **Personalidade editável:** padrão de conversa curta e informal, em minúsculas, torcendo para o Palmeiras. Edite e acrescente informações em Ajustes.
-- **Interface mais direta:** cinco áreas, menos texto e opções extras recolhidas.
+- **Interface mais direta:** quatro áreas, menos texto e opções extras recolhidas.
 - **Ajuda no WhatsApp:** envie `comandos` ou `ajuda` para consultar as opções.
 - **Instalador automático:** o GitHub Actions compila, testa e publica o pacote para Apple Silicon.
 
@@ -31,14 +36,14 @@ As figurinhas funcionam sem carregar um modelo de IA.
 
 ## Baixar e instalar
 
-Abra a [página da versão 0.6.0](https://github.com/mateusfrmacedo/ZapIA/releases/tag/v0.6.0)
+Abra a [página da versão 0.6.1](https://github.com/mateusfrmacedo/ZapIA/releases/tag/v0.6.1)
 e procure **ZapIA-apple-silicon.dmg** em **Assets**. Abra o DMG e arraste o ZapIA para **Aplicativos**.
 
 > **Código-fonte não é instalador.** Os links **Source code (zip)** e **Source code (tar.gz)**
 > contêm o projeto para desenvolvimento. O DMG só é anexado depois que a compilação e os testes
 > do pacote terminam com sucesso. Se ainda não estiver listado, acompanhe o
 > [GitHub Actions](https://github.com/mateusfrmacedo/ZapIA/actions/workflows/release-mac.yml).
-> A versão 0.4.1 não inclui as novidades da 0.6.0.
+> A versão 0.4.1 não inclui as novidades da 0.6.1.
 
 Requer **macOS 14+ e Apple Silicon (M1 ou superior)**. O instalador inclui Node, Python, MLX,
 FFmpeg, FFprobe e o bridge; não exige Xcode ou Terminal para usar o app.
@@ -83,7 +88,7 @@ As decisões visuais estão em [DESIGN.md](DESIGN.md).
 <summary>Capturas da interface anterior</summary>
 
 As imagens abaixo são da versão anterior, em modo demonstração com dados fictícios.
-Não representam as telas simplificadas da 0.6.0.
+Não representam as telas simplificadas da 0.6.1.
 
 ![Atendimento da interface anterior](docs/images/atendimento.jpg)
 ![Respostas e atendentes da interface anterior](docs/images/respostas-e-atendentes.jpg)
@@ -224,7 +229,8 @@ As atualizações são espaçadas para não encher a conversa de mensagens.
 - **Qualidade:** melhor formato disponível no site; vídeo e áudio são reunidos sem recodificar.
   O envio é como **documento**, evitando a recompressão do envio comum de vídeos no WhatsApp.
   O contêiner pode ser MP4, MKV ou WebM, conforme os formatos de origem.
-- **Limites:** um vídeo por comando, até **20 minutos e 250 MB**, com até 10 minutos para concluir o download.
+- **Duração:** sem limite de minutos e sem interrupção automática após 10 minutos de download. Um vídeo por comando.
+- **Tamanho:** até **2 GB por arquivo**, o limite de documentos do WhatsApp. A qualidade não é reduzida para caber.
   Arquivos maiores são recusados; a resolução não é reduzida automaticamente.
 - **Fila:** um download/envio de cada vez, com até três pedidos na fila contando o atual.
 - **Requisitos:** yt-dlp, seu componente EJS, Python, Node e FFmpeg já são incluídos no instalador.
@@ -481,7 +487,7 @@ node --import tsx ../scripts/smoke-persona.mts
 |---|---|
 | SwiftUI macOS (Início, Conversas, Atendimento e Ajustes) | Implementado; interface compilada no Mac |
 | FigurinhaZap integrado (WebP estático/animado, som nativo, aviso e ajuda) | Conversões reais e testes do bridge aprovados |
-| DMG 0.6.0 | Disponibilidade em Assets após compilação e teste do pacote no GitHub Actions |
+| DMG 0.6.1 | Disponibilidade em Assets após compilação e teste do pacote no GitHub Actions |
 | Node bridge + Baileys + JSON-RPC (Unix socket) | ✅ |
 | Pipeline (filtro, debounce, cooldown, contexto SQLite, send) | ✅ |
 | `mlx-service` (Python + mlx-lm) + `ManagedReplyEngine` | Runtime incluído; erro visível sem demonstrações automáticas |
@@ -601,3 +607,13 @@ Em **Conversas**, ative **Responder a todos** para atender chats existentes e no
 O controle **Grupos** é separado: **Não responder**, **Só quando mencionado** (marque a conta do bot com @ e escreva o pedido) ou **Responder sempre**. A opção vale para grupos selecionados, ou todos os grupos quando Responder a todos estiver ativo. Grupos ficam desativados até você escolher.
 
 Em **Atendimento → Enviar comunicado**, não há limite de 30 destinatários. A lista elimina números repetidos, mantém a revisão antes do envio, o consentimento e o intervalo de 2 segundos entre mensagens.
+
+### Manter conversa ativa
+
+Em **Conversas**, ligue **Manter conversa ativa**. O bot retoma o assunto depois de **5 minutos sem resposta**, por padrão. Ajuste o intervalo de 1 minuto a 24 horas no próprio controle. As retomadas continuam enquanto o botão estiver ligado, sem limite de tentativas.
+
+A IA recebe o histórico real, incluindo a última mensagem do contato mesmo após muitas retomadas, e varia os temas sem inventar respostas da pessoa. Uma nova mensagem cancela a retomada em geração e reinicia a contagem depois da resposta normal do bot. O botão preserva a personalidade editada.
+
+Vale nas conversas selecionadas, ou em todos os chats com histórico quando **Responder a todos** estiver ligado. Em grupos, exige **Responder sempre**; **Só quando mencionado** continua aguardando uma menção. Pausas de atendimento humano, seleção de chats e o interruptor geral continuam valendo. Requer **IA pronta**, modo IA ou Menu + IA e app aberto no Mac. Desligar o botão ou o interruptor geral cancela as próximas retomadas.
+
+Pergunte **o que você faz?** no WhatsApp para ver a lista **agora eu posso:** com comandos e exemplos.

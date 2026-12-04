@@ -227,6 +227,7 @@ const pipeline = new MessagePipeline(
   {
     routeReply: (msg) => (botCommand(msg.text) || videoRequest(msg.text)) && automation.canReply(msg.chatId) ? undefined : automation.reply(msg, listChats().find(c=>c.id===msg.chatId)?.name ?? ""),
     onManualMessage: (msg) => automation.manual(msg),
+    canFollowUp: (chatId) => getStatus().state === "connected" && automation.canKeepConversation(chatId),
     store: messageStore,
     engine: replyEngine,
     sendText: sendMessage,
@@ -281,6 +282,7 @@ const rpc = new RpcServer(token, {
       const chat = stubChats.find((c) => c.id === chatId);
       if (chat) chat.autoReply = enabled;
     }
+    pipeline.refreshFollowUps();
     rpc.notify("pipeline.status", pipeline.getStatus());
     return { ok: true as const, chatId, enabled };
   },
@@ -288,10 +290,12 @@ const rpc = new RpcServer(token, {
     for (const previous of selectedChatIds()) if (!chatIds.includes(previous)) pipeline.cancelChat(previous);
     if (session) {
       session.syncSelection(chatIds);
+      pipeline.refreshFollowUps();
       rpc.notify("pipeline.status", pipeline.getStatus());
       return { ok: true as const, chatIds: session.selectedChatIds() };
     }
     const result = syncStubSelection(chatIds);
+    pipeline.refreshFollowUps();
     rpc.notify("pipeline.status", pipeline.getStatus());
     return result;
   },
@@ -300,6 +304,7 @@ const rpc = new RpcServer(token, {
   automationSave: (value) => {
     const config = automation.save(value);
     pipeline.cancelPending();
+    pipeline.refreshFollowUps();
     return config;
   },
   broadcastSend: async ({ numeros, mensagem, consentimento }) => {
@@ -433,6 +438,7 @@ pipeline.on("activity", (activity) => {
 function wireSession(s: WhatsAppSession): WhatsAppSession {
   s.on("status", (status: SessionStatus) => {
     if (status.state !== "connected") pipeline.cancelPending();
+    else pipeline.refreshFollowUps();
     rpc.notify("session.status", status);
   });
   s.on("qr", (qr: string | null) => {
@@ -481,6 +487,7 @@ async function main(): Promise<void> {
 
 async function shutdown(): Promise<void> {
   preparationEpoch++;
+  pipeline.setEnabled(false);
   await session?.stop();
   await mlxRuntime.stop();
   messageStore.close();

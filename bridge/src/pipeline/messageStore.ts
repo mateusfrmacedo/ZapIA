@@ -70,7 +70,7 @@ export class MessageStore {
         msg.timestamp,
       );
 
-    // Trim oldest beyond maxPerChat
+    // Trim oldest beyond maxPerChat, retaining one incoming anchor for follow-ups.
     this.db
       .prepare(
         `DELETE FROM messages
@@ -80,9 +80,15 @@ export class MessageStore {
              WHERE chat_id = ?
              ORDER BY ts DESC, rowid DESC
              LIMIT -1 OFFSET ?
-           )`,
+           )
+           AND message_id != COALESCE((SELECT message_id FROM messages WHERE chat_id = ? AND from_me = 0 ORDER BY ts DESC, rowid DESC LIMIT 1), '')`,
       )
-      .run(msg.chatId, msg.chatId, this.maxPerChat);
+      .run(msg.chatId, msg.chatId, this.maxPerChat, msg.chatId);
+  }
+
+  /** Chats with real incoming context; never initiate conversation with unknown contacts. */
+  conversationChatIds(): string[] {
+    return (this.db.prepare("SELECT DISTINCT chat_id FROM messages WHERE from_me = 0 AND direction = 'in'").all() as Array<{ chat_id: string }>).map(row => row.chat_id);
   }
 
   /** Newest-last (chronological) for prompt building. */
@@ -114,6 +120,15 @@ export class MessageStore {
         timestamp: Number(r.ts),
       }))
       .reverse();
+  }
+
+  /** Retain the most recent real user message even after many unanswered follow-ups. */
+  followUpContext(chatId: string, limit: number): StoredMessage[] {
+    const recent = this.recent(chatId, limit);
+    if (recent.some(message => !message.fromMe)) return recent;
+    const row = this.db.prepare("SELECT message_id, text, ts FROM messages WHERE chat_id = ? AND from_me = 0 ORDER BY ts DESC, rowid DESC LIMIT 1").get(chatId) as { message_id: string; text: string; ts: number } | undefined;
+    if (!row) return recent;
+    return [{ chatId, messageId: row.message_id, text: row.text, fromMe: false, direction: "in", timestamp: Number(row.ts) }, ...recent.slice(-(Math.max(2, limit) - 1))];
   }
 
   /**

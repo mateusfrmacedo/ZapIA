@@ -90,6 +90,8 @@ struct PipelineStatus: Codable, Hashable, Sendable {
     var debounceMs: Int
     var cooldownMs: Int
     var contextSize: Int
+    var keepConversationAlive: Bool? = nil
+    var followUpIntervalMs: Int? = nil
     var replyToAllIncoming: Bool? = nil
     var groupMentionsOnly: Bool? = nil
     var allowGroups: Bool
