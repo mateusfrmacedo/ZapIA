@@ -5,12 +5,19 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { mediaConfig } from "../stickers/service.js";
 
+export type DownloadFormat = "mp4" | "mov" | "m4a" | "mp3";
+export type DownloadResolution = "best" | 360 | 480 | 720 | 1080 | 1440 | 2160;
+export type DownloadRequest = { url?: string; error?: string; format?: DownloadFormat; resolution?: DownloadResolution; delivery?: "document" | "chat" };
 export const MAX_VIDEO_BYTES = 2_000_000_000;
-export const SENDING_VIDEO = "Download concluído. Estou enviando o arquivo com a qualidade original…";
-export const DOWNLOAD_HELP = "Escreva baixar e o link público de um vídeo. Exemplo: baixar https://www.youtube.com/watch?v=VIDEO\nAceita YouTube, Instagram, TikTok, X/Twitter, Facebook e Vimeo. Um vídeo por vez, sem limite de duração e com até 2 GB por arquivo (limite do WhatsApp), enviado como arquivo sem recompressão.";
-export function videoRequest(text: string): { url?: string; error?: string } | undefined {
+export const SENDING_VIDEO = "Download concluído. Estou enviando o arquivo…";
+export const DOWNLOAD_HELP = "Escreva baixar e o link público de um vídeo. Exemplo: baixar https://www.youtube.com/watch?v=VIDEO\nAceita YouTube, Instagram, TikTok, X/Twitter, Facebook e Vimeo. Escolha MP4 ou MOV para vídeo; M4A ou MP3 para só áudio. Depois escolha a resolução do vídeo e se recebe como arquivo ou direto no chat. Sem limite de duração; até 2 GB como arquivo.";
+export function videoRequest(text: string): DownloadRequest | undefined {
   const match = text.trim().match(/^[!/]?(?:baixar|download)(?:\s+([\s\S]+))?$/i);
-  if (!match) return;
+  if (!match) {
+    if (!/^https:\/\/\S+$/i.test(text.trim())) return;
+    const bare = videoRequest(`baixar ${text.trim()}`);
+    return bare?.url ? bare : undefined;
+  }
   try {
     const raw = (match[1] ?? "").trim().replace(/^<([^<>]+)>$/, "$1");
     if (!raw || raw.length > 4096 || /\s/.test(raw)) throw Error();
@@ -21,9 +28,9 @@ export function videoRequest(text: string): { url?: string; error?: string } | u
   } catch { return { error: DOWNLOAD_HELP }; }
 }
 export type DownloadProgress = { event: "progress"; phase?: string; eta?: number | null; percent?: number | null };
-export type DownloadedVideo = { path: string; filename: string; mimeType: string; description: string; cleanup: () => Promise<void> };
+export type DownloadedVideo = { duration?: number; width?: number; height?: number; jpegThumbnail?: Buffer; delivery?: "document" | "chat"; path: string; filename: string; mimeType: string; description: string; cleanup: () => Promise<void> };
 export type VideoReply = DownloadedVideo | { text: string };
-type WorkerResult = { event: "result"; path: string; filename: string } | { event: "error"; message: string };
+type WorkerResult = { event: "result"; path: string; filename: string; duration?: number; width?: number; height?: number; thumbnail?: string } | { event: "error"; message: string };
 export type VideoOptions = { sourceDir: string; python: string; pythonPath: string; ffmpeg: string; ffprobe: string; node: string; timeoutMs?: number; progressIntervalMs?: number };
 export function videoOptions(): VideoOptions {
   const sourceDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../video-service");
@@ -42,13 +49,14 @@ export function progressText(event: DownloadProgress): string {
     const seconds = Math.ceil(event.eta);
     remaining = seconds < 60 ? `cerca de ${Math.max(1, seconds)} s restantes` : `cerca de ${Math.ceil(seconds / 60)} min restantes`;
   }
-  return `Baixando ${phase}${percent} · ${remaining} (estimativa desta etapa).`;
+  return `${event.phase === "convertendo" ? "Convertendo para o formato escolhido" : `Baixando ${phase}`}${percent} · ${remaining} (estimativa desta etapa).`;
 }
 
-async function runWorker(url: string, folder: string, options: VideoOptions, current: () => boolean, progress: (event: DownloadProgress) => void): Promise<WorkerResult> {
+async function runWorker(url: string, folder: string, options: VideoOptions, current: () => boolean, progress: (event: DownloadProgress) => void, request?: DownloadRequest): Promise<WorkerResult> {
   return new Promise((resolve, reject) => {
     const child = spawn(options.python, ["-u", path.join(options.sourceDir, "worker.py"), "--url", url, "--folder", folder,
-      "--ffmpeg", options.ffmpeg, "--ffprobe", options.ffprobe, "--node", options.node], {
+      "--ffmpeg", options.ffmpeg, "--ffprobe", options.ffprobe, "--node", options.node,
+      ...(request?.format ? ["--format", request.format, "--resolution", String(request.resolution ?? "best"), "--delivery", request.delivery ?? "document"] : [])], {
       detached: true, stdio: ["ignore", "pipe", "pipe"],
       env: { ...process.env, PYTHONPATH: options.pythonPath, PYTHONNOUSERSITE: "1", PYTHONDONTWRITEBYTECODE: "1", PYTHONUNBUFFERED: "1" },
     });
@@ -90,7 +98,7 @@ export class VideoDownloadService {
   private size = 0;
   private tail: Promise<void> = Promise.resolve();
   constructor(private options = videoOptions, private run = runWorker) {}
-  async reply(request: { url?: string; error?: string }, current: () => boolean, notify: (text: string) => Promise<void>): Promise<VideoReply> {
+  async reply(request: DownloadRequest, current: () => boolean, notify: (text: string) => Promise<void>): Promise<VideoReply> {
     if (!request.url) return { text: request.error ?? DOWNLOAD_HELP };
     if (this.size >= 3) return { text: "A fila de downloads está cheia. Tente novamente após os arquivos atuais." };
     const queued = this.size > 0;
@@ -114,7 +122,7 @@ export class VideoDownloadService {
           if (!changed && !(hasEta && !hadEta) && now - last < (options.progressIntervalMs ?? 20_000)) return;
           phase = event.phase ?? ""; last = now; hadEta = hasEta;
           messages = messages.then(async () => { if (current()) await notify(progressText(event)); }).catch(error => console.warn("[zapia-download] aviso não enviado", error));
-        });
+        }, request);
         await messages;
         if (result.event === "error") { deliver({ text: result.message }); return; }
         if (!current()) { deliver({ text: "Download cancelado." }); return; }
@@ -123,11 +131,22 @@ export class VideoDownloadService {
         const info = await stat(output);
         if (!info.isFile() || !info.size || info.size > MAX_VIDEO_BYTES) throw new Error("O vídeo ultrapassa os 2 GB aceitos pelo WhatsApp. Tente um arquivo menor.");
         const filename = path.basename(String(result.filename)).replace(/[\x00-\x1f]/g, "").slice(0, 180);
+        const mimeType = ({ ".m4a": "audio/mp4", ".mp3": "audio/mpeg", ".mp4": "video/mp4", ".webm": "video/webm", ".mkv": "video/x-matroska", ".mov": "video/quicktime" } as Record<string, string>)[path.extname(output)] ?? "application/octet-stream";
+        let delivery = request.delivery ?? "document";
+        const normalLimit = mimeType.startsWith("audio/") ? 16_000_000 : 100_000_000;
+        if (delivery === "chat" && info.size > normalLimit) {
+          await notify(`A mídia ficou maior que ${normalLimit / 1_000_000} MB para envio normal. Vou enviar como arquivo, sem reduzir a qualidade para caber.`);
+          delivery = "document";
+        }
         let release!: () => void;
         const released = new Promise<void>(resolve => { release = resolve; });
         let cleaned = false;
-        deliver({ path: output, filename, mimeType: ({ ".mp4": "video/mp4", ".webm": "video/webm", ".mkv": "video/x-matroska", ".mov": "video/quicktime" } as Record<string, string>)[path.extname(output)] ?? "application/octet-stream",
-          description: `[Vídeo baixado: ${filename}]`, cleanup: async () => {
+        const duration = typeof result.duration === "number" && Number.isFinite(result.duration) && result.duration > 0 ? result.duration : undefined;
+        const width = typeof result.width === "number" && result.width > 0 ? result.width : undefined;
+        const height = typeof result.height === "number" && result.height > 0 ? result.height : undefined;
+        const jpegThumbnail = typeof result.thumbnail === "string" && result.thumbnail.length <= 32_000 ? Buffer.from(result.thumbnail, "base64") : undefined;
+        deliver({ path: output, filename, delivery, mimeType, duration, width, height, jpegThumbnail,
+          description: `[Mídia baixada: ${filename}]`, cleanup: async () => {
             if (cleaned) return; cleaned = true;
             try { await rm(root, { recursive: true, force: true }); } finally { release(); }
           } });

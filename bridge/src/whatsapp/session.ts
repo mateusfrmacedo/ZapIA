@@ -151,6 +151,13 @@ export class WhatsAppSession extends EventEmitter {
     return this.sendContent(chatId, { document: { url: file.path }, fileName: file.filename, mimetype: file.mimeType }, 3_600_000);
   }
 
+  async sendDownloadedMedia(chatId: string, file: { path: string; filename: string; mimeType: string; duration?: number; width?: number; height?: number; jpegThumbnail?: Buffer }): Promise<{ messageId: string }> {
+    if (file.mimeType.startsWith("audio/")) {
+      return this.sendContent(chatId, { audio: { url: file.path }, mimetype: file.mimeType, ptt: false, seconds: file.duration ? Math.ceil(file.duration) : undefined }, 3_600_000);
+    }
+    return this.sendContent(chatId, { video: { url: file.path }, mimetype: file.mimeType, caption: file.filename, seconds: file.duration ? Math.ceil(file.duration) : undefined, width: file.width, height: file.height, jpegThumbnail: file.jpegThumbnail?.toString("base64") ?? "" }, 3_600_000);
+  }
+
   async editProgress(chatId: string, messageId: string, text: string): Promise<void> {
     await this.sendContent(chatId, { text, edit: { remoteJid: chatId, fromMe: true, id: messageId } });
   }
@@ -498,6 +505,7 @@ export class WhatsAppSession extends EventEmitter {
       messageId,
       text,
       mentionsBot,
+      senderId: msg.key.participant ? jidNormalizedUser(msg.key.participant) : chatId,
       fromMe,
       timestamp,
     };

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import ipaddress
 import json
 import math
@@ -10,6 +11,9 @@ from pathlib import Path
 import re
 import socket
 import sys
+import subprocess
+import tempfile
+import time
 from urllib.parse import urlparse
 
 # WhatsApp documents: 2 GB. No video-duration limit.
@@ -62,9 +66,92 @@ def emit(event: dict) -> None:
     print(json.dumps(event, ensure_ascii=False), flush=True)
 
 
+def probe_media(output: Path, ffprobe: str) -> dict:
+    return json.loads(subprocess.check_output([ffprobe, "-v", "error", "-protocol_whitelist", "file,pipe,crypto,data", "-format_whitelist", "mov,matroska,webm,flv,avi,mpegts,mp3,aac,ogg,wav", "-show_streams", "-show_format", "-of", "json", str(output)], timeout=30))
+
+
+def prepare_output(source: Path, ffmpeg: str, ffprobe: str, media_format: str, resolution: str,
+                   delivery: str, report) -> tuple[Path, dict]:
+    metadata = probe_media(source, ffprobe)
+    video = next((s for s in metadata.get("streams", []) if s.get("codec_type") == "video"), None)
+    audio = next((s for s in metadata.get("streams", []) if s.get("codec_type") == "audio"), None)
+    audio_only = media_format in ("m4a", "mp3")
+    if audio_only and not audio:
+        raise UserError("Esse link não contém áudio para extrair.")
+    if not audio_only and not video:
+        raise UserError("Esse link não contém um vídeo.")
+    duration = float(metadata.get("format", {}).get("duration", "nan"))
+    if not math.isfinite(duration) or duration <= 0:
+        raise UserError("Não foi possível verificar a duração dessa mídia.")
+    if media_format == "original":
+        return source, metadata
+    # MOV is kept for documents; the chat choice explicitly offers MP4 compatibility.
+    target_format = "mp4" if media_format == "mov" and delivery == "chat" else media_format
+    resize = None
+    if video and not audio_only and resolution != "best":
+        width, height = int(video.get("width") or 0), int(video.get("height") or 0)
+        if min(width, height) > int(resolution):
+            # Evaluate dimensions after FFmpeg applies camera rotation metadata.
+            size = int(resolution)
+            resize = f"scale=w='if(gte(iw,ih),-2,{size})':h='if(gte(iw,ih),{size},-2)'"
+    video_copy = bool(video and video.get("codec_name") == "h264" and not resize and (delivery != "chat" or video.get("pix_fmt") in ("yuv420p", "yuvj420p")))
+    audio_copy = bool(audio and audio.get("codec_name") == ("mp3" if target_format == "mp3" else "aac"))
+    if source.suffix.lower() == "." + target_format and not resize and (
+        (audio_only and not video and audio_copy) or (not audio_only and video_copy and (not audio or audio_copy))
+    ):
+        return source, metadata
+    output = source.parent / ("ready." + target_format)
+    command = [ffmpeg, "-v", "error", "-y", "-protocol_whitelist", "file,pipe,crypto,data", "-i", str(source)]
+    if audio_only:
+        command += ["-map", "0:a:0", "-vn", "-c:a", "copy" if audio_copy else "libmp3lame" if target_format == "mp3" else "aac"]
+        if not audio_copy:
+            command += ["-b:a", "192k"]
+    else:
+        command += ["-map", "0:v:0", "-map", "0:a:0?", "-c:v", "copy" if video_copy else "libx264"]
+        if not video_copy:
+            command += ["-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p", "-threads", "2"]
+        if resize:
+            command += ["-vf", resize]
+        command += ["-c:a", "copy" if audio_copy else "aac"]
+        if audio and not audio_copy:
+            command += ["-b:a", "192k"]
+    if target_format in ("mp4", "mov", "m4a"):
+        command += ["-movflags", "+faststart"]
+    command += ["-progress", "pipe:1", "-nostats", str(output)]
+    report({"event": "progress", "phase": "convertendo", "eta": None, "percent": None})
+    started, converted = time.monotonic(), 0.0
+    with tempfile.TemporaryFile(mode="w+") as errors:
+        process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=errors, text=True)
+        try:
+            for line in process.stdout:
+                key, _, value = line.strip().partition("=")
+                if key == "out_time_us":
+                    try: converted = max(0.0, float(value) / 1_000_000)
+                    except ValueError: pass
+                if key == "progress":
+                    if output.exists() and output.stat().st_size > MAX_BYTES:
+                        raise UserError("O arquivo convertido ultrapassa os 2 GB aceitos pelo WhatsApp. Escolha uma resolução menor.")
+                    elapsed = time.monotonic() - started
+                    report({"event": "progress", "phase": "convertendo", "percent": min(100, converted / duration * 100),
+                            "eta": max(0, duration - converted) * elapsed / converted if converted > 0 else None})
+            if process.wait() != 0:
+                errors.seek(0); print(errors.read()[-2000:], file=sys.stderr)
+                raise UserError("Não foi possível converter para o formato escolhido. Tente outro formato ou link.")
+        finally:
+            if process.poll() is None:
+                process.kill(); process.wait()
+            if process.stdout: process.stdout.close()
+    if not output.exists() or not 0 < output.stat().st_size <= MAX_BYTES:
+        raise UserError("O arquivo convertido ultrapassa os 2 GB aceitos pelo WhatsApp. Escolha uma resolução menor.")
+    return output, probe_media(output, ffprobe)
+
+
 def download_video(url: str, folder: Path, ffmpeg: str, ffprobe: str, node: str,
-                   report=emit, validator=validate_source, ydl_factory=None) -> dict:
+                   report=emit, validator=validate_source, ydl_factory=None, media_format="original", resolution="best", delivery="document") -> dict:
     validator(url)
+    if media_format not in ("original", "mp4", "mov", "m4a", "mp3") or str(resolution) not in ("best", "360", "480", "720", "1080", "1440", "2160") or delivery not in ("document", "chat"):
+        raise UserError("Formato, resolução ou envio inválido.")
+    audio_only = media_format in ("m4a", "mp3")
     import yt_dlp
     if ydl_factory is None:
         from yt_dlp.networking._urllib import UrllibRH, RedirectHandler
@@ -99,7 +186,7 @@ def download_video(url: str, folder: Path, ffmpeg: str, ffprobe: str, node: str,
             raise UserError("Transmissões ao vivo não são aceitas. Envie um vídeo já publicado.")
         if info.get("has_drm"):
             raise UserError("Esse vídeo é protegido e não pode ser baixado pelo ZapIA.")
-        if (info.get("filesize") or 0) > MAX_BYTES:
+        if media_format == "original" and (info.get("filesize") or 0) > MAX_BYTES:
             raise UserError("O vídeo ultrapassa os 2 GB aceitos pelo WhatsApp. A qualidade não será reduzida automaticamente.")
 
     def progress(data):
@@ -120,7 +207,7 @@ def download_video(url: str, folder: Path, ffmpeg: str, ffprobe: str, node: str,
         def error(self, message): print(message, file=sys.stderr)
 
     options = {
-        "format": "bestvideo+bestaudio/best", "merge_output_format": "mp4/mkv",
+        "format": "bestaudio/best" if audio_only else "bestvideo+bestaudio/best", "merge_output_format": "mp4/mkv",
         "outtmpl": str(folder / "source.%(ext)s"),
         "ffmpeg_location": str(tools), "js_runtimes": {"node": {"path": node}},
         "remote_components": [], "noplaylist": True, "playlistend": 1,
@@ -132,37 +219,47 @@ def download_video(url: str, folder: Path, ffmpeg: str, ffprobe: str, node: str,
         "progress_hooks": [progress], "match_filter": match, "logger": Logger(),
         "postprocessor_hooks": [lambda data: report({"event": "progress", "phase": "preparando arquivo", "eta": None, "percent": None}) if data.get("status") == "started" else None],
     }
+    if resolution != "best" and not audio_only:
+        options["format_sort"] = [f"res:{resolution}"]
     with ydl_factory(options) as ydl:
         info = ydl.extract_info(url, download=False)
         if not info or info.get("_type") in ("playlist", "multi_video"):
             raise UserError("Envie o link de um único vídeo, não uma playlist ou coleção.")
         match(info)
         info = ydl.process_ie_result(info, download=True)
-    candidates = [p for p in folder.glob("source.*") if p.suffix.lower() in (".mp4", ".mkv", ".webm", ".mov", ".m4v", ".flv", ".avi")]
+    candidates = [p for p in folder.glob("source.*") if p.suffix.lower() in (".mp4", ".mkv", ".webm", ".mov", ".m4v", ".flv", ".avi", ".m4a", ".mp3", ".aac", ".ogg", ".opus", ".wav")]
     if len(candidates) != 1:
         raise UserError("Não foi possível reunir o vídeo e o áudio. Tente outro link.")
     output = candidates[0]
     if not 0 < output.stat().st_size <= MAX_BYTES:
         raise UserError("O arquivo ultrapassa os 2 GB aceitos pelo WhatsApp. A qualidade não será reduzida automaticamente.")
-    import subprocess
-    metadata = json.loads(subprocess.check_output([ffprobe, "-v", "error", "-protocol_whitelist", "file,pipe,crypto,data", "-format_whitelist", "mov,matroska,webm,flv,avi,mpegts", "-show_streams", "-show_format", "-of", "json", str(output)], timeout=20))
-    if not any(s.get("codec_type") == "video" for s in metadata.get("streams", [])):
-        raise UserError("Esse link não contém um vídeo.")
+    output, metadata = prepare_output(output, ffmpeg, ffprobe, media_format, str(resolution), delivery, report)
     duration = float(metadata.get("format", {}).get("duration", "nan"))
     if not math.isfinite(duration) or duration <= 0:
-        raise UserError("Não foi possível verificar a duração desse vídeo.")
+        raise UserError("Não foi possível verificar a duração dessa mídia.")
     title = re.sub(r'[\\/\x00-\x1f<>:"|?*]', "_", str(info.get("title") or "video")).strip(" .")[:100] or "video"
+    video = next((stream for stream in metadata.get("streams", []) if stream.get("codec_type") == "video"), None)
+    thumbnail = None
+    if delivery == "chat" and video:
+        try:
+            data = subprocess.check_output([ffmpeg, "-v", "error", "-protocol_whitelist", "file,pipe,crypto,data", "-i", str(output), "-frames:v", "1", "-vf", "scale=320:320:force_original_aspect_ratio=decrease", "-threads", "1", "-f", "image2pipe", "-vcodec", "mjpeg", "pipe:1"], timeout=30)
+            if len(data) <= 24_000: thumbnail = base64.b64encode(data).decode("ascii")
+        except (subprocess.SubprocessError, OSError): pass
     return {"event": "result", "path": str(output), "filename": title + output.suffix,
-            "bytes": output.stat().st_size, "duration": duration}
+            "bytes": output.stat().st_size, "duration": duration, "thumbnail": thumbnail,
+            "width": video.get("width") if video else None, "height": video.get("height") if video else None}
 
 
 def main():
     parser = argparse.ArgumentParser()
     for field in ("url", "folder", "ffmpeg", "ffprobe", "node"):
         parser.add_argument("--" + field, required=True)
+    parser.add_argument("--format", choices=("original", "mp4", "mov", "m4a", "mp3"), default="original")
+    parser.add_argument("--resolution", choices=("best", "360", "480", "720", "1080", "1440", "2160"), default="best")
+    parser.add_argument("--delivery", choices=("document", "chat"), default="document")
     args = parser.parse_args()
     try:
-        emit(download_video(args.url, Path(args.folder), args.ffmpeg, args.ffprobe, args.node))
+        emit(download_video(args.url, Path(args.folder), args.ffmpeg, args.ffprobe, args.node, media_format=args.format, resolution=args.resolution, delivery=args.delivery))
     except UserError as error:
         emit({"event": "error", "message": str(error)})
     except Exception as error:
