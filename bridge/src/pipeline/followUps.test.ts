@@ -46,15 +46,15 @@ it("is off by default and starts existing conversations only after the option is
 });
 
 it("a new incoming message cancels a follow-up already being generated", async t => {
-  let release!: () => void, started!: () => void;
-  const began = new Promise<void>(r => { started = r; }), wait = new Promise<void>(r => { release = r; });
+  let release!: () => void, began = false;
+  const wait = new Promise<void>(r => { release = r; });
   const h = setup(t, { keepConversationAlive: true, followUpIntervalMs: 80 }, {
     engine: { id: "test", generate: async request => {
-      if (request.latestUserText.startsWith("A pessoa não respondeu")) { started(); await wait; return "stale follow-up"; }
+      if (request.latestUserText.startsWith("A pessoa não respondeu")) { began = true; await wait; return "stale follow-up"; }
       return `resposta: ${request.latestUserText}`;
     } },
   });
-  h.pipeline.handleInbound(inbound("primeiro")); await began;
+  h.pipeline.handleInbound(inbound("primeiro")); await waitFor(() => began);
   h.pipeline.handleInbound(inbound("mudei de assunto", "new")); release();
   await waitFor(() => h.sent.length === 2);
   h.pipeline.configure({ keepConversationAlive: false });
@@ -63,15 +63,15 @@ it("a new incoming message cancels a follow-up already being generated", async t
 
 it("global off and manual takeover cancel proactive generations already in flight", async t => {
   for (const action of ["off", "manual", "switch"] as const) {
-    let release!: () => void, started!: () => void;
-    const began = new Promise<void>(r => { started = r; }), wait = new Promise<void>(r => { release = r; });
+    let release!: () => void, began = false;
+    const wait = new Promise<void>(r => { release = r; });
     const h = setup(t, { keepConversationAlive: true, followUpIntervalMs: 25 }, {
       engine: { id: "test", generate: async request => {
-        if (request.latestUserText.startsWith("A pessoa não respondeu")) { started(); await wait; return "canceled"; }
+        if (request.latestUserText.startsWith("A pessoa não respondeu")) { began = true; await wait; return "canceled"; }
         return "normal";
       } },
     });
-    h.pipeline.handleInbound(inbound("oi")); await began;
+    h.pipeline.handleInbound(inbound("oi")); await waitFor(() => began);
     if (action === "off") h.pipeline.setEnabled(false);
     else if (action === "manual") h.pipeline.handleInbound({ ...inbound("eu assumo", "manual"), fromMe: true });
     else h.pipeline.configure({ keepConversationAlive: false });
