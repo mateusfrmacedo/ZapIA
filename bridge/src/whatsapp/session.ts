@@ -14,6 +14,7 @@ import makeWASocket, {
   fetchLatestBaileysVersion,
   makeCacheableSignalKeyStore,
   normalizeMessageContent,
+  jidNormalizedUser,
   useMultiFileAuthState,
   type WASocket,
   type WAMessage,
@@ -146,17 +147,25 @@ export class WhatsAppSession extends EventEmitter {
     return { messageId: message.key.id };
   }
 
+  async sendDocument(chatId: string, file: { path: string; filename: string; mimeType: string }): Promise<{ messageId: string }> {
+    return this.sendContent(chatId, { document: { url: file.path }, fileName: file.filename, mimetype: file.mimeType }, 300_000);
+  }
+
+  async editProgress(chatId: string, messageId: string, text: string): Promise<void> {
+    await this.sendContent(chatId, { text, edit: { remoteJid: chatId, fromMe: true, id: messageId } });
+  }
+
   async sendAudio(chatId: string, audio: Buffer): Promise<{ messageId: string }> {
     return this.sendContent(chatId, { audio, mimetype: "audio/ogg; codecs=opus", ptt: false });
   }
 
-  private async sendContent(chatId: string, content: AnyMessageContent): Promise<{ messageId: string }> {
+  private async sendContent(chatId: string, content: AnyMessageContent, uploadTimeoutMs?: number): Promise<{ messageId: string }> {
     if (!this.sock || this.status.state !== "connected") {
       const err = new Error("WhatsApp not connected") as Error & { code: number };
       err.code = -32010;
       throw err;
     }
-    const result = await this.sock.sendMessage(chatId, content);
+    const result = await this.sock.sendMessage(chatId, content, uploadTimeoutMs ? { mediaUploadTimeoutMs: uploadTimeoutMs } : undefined);
     const messageId = result?.key?.id ?? `local-${Date.now()}`;
     return { messageId };
   }
@@ -461,8 +470,9 @@ export class WhatsAppSession extends EventEmitter {
     const chatId = msg.key.remoteJid;
     if (!chatId || chatId === "status@broadcast") return;
 
-    const text = extractText(msg);
-    if (!text) return;
+    const rawText = extractText(msg);
+    if (!rawText) return;
+    const { text, mentionsBot } = botMention(msg, [this.sock?.user?.id, this.sock?.user?.lid], rawText);
 
     const fromMe = Boolean(msg.key.fromMe);
     const rawTs = msg.messageTimestamp;
@@ -487,6 +497,7 @@ export class WhatsAppSession extends EventEmitter {
       chatId,
       messageId,
       text,
+      mentionsBot,
       fromMe,
       timestamp,
     };
@@ -584,4 +595,19 @@ function visibleContent(message: WAMessage["message"]): WAMessage["message"] {
     cursor = next;
   }
   return undefined;
+}
+
+/** Only explicit mentions of this account count; unrelated mentions/quotes do not. */
+export function botMention(msg: WAMessage, ownIds: (string | null | undefined)[], text: string): { text: string; mentionsBot: boolean } {
+  if (!msg.key.remoteJid?.endsWith("@g.us")) return { text, mentionsBot: false };
+  const content = normalizeMessageContent(msg.message);
+  const context = content?.extendedTextMessage?.contextInfo ?? content?.imageMessage?.contextInfo ?? content?.videoMessage?.contextInfo;
+  const own = new Set(ownIds.filter((id): id is string => Boolean(id)).map(jidNormalizedUser));
+  const matched = (context?.mentionedJid ?? []).filter(id => own.has(jidNormalizedUser(id)));
+  if (!matched.length) return { text, mentionsBot: false };
+  for (const id of matched) {
+    const number = jidNormalizedUser(id).split("@")[0];
+    if (/^\d+$/.test(number)) text = text.replace(new RegExp(`@${number}(?=\\s|$|[,.:;!?])`, "g"), "");
+  }
+  return { text: text.trim() || "oi", mentionsBot: true };
 }

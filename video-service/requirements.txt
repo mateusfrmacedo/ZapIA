@@ -1,0 +1,2 @@
+# Kept current when building a new installer; no remote plugins/components at runtime.
+yt-dlp[default]==2026.11.23

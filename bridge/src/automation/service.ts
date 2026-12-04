@@ -180,7 +180,7 @@ export class AutomationService {
 
 export function broadcastRecipients(value: string): string[] {
   const values=value.split(/[\n,;]+/).map(v=>v.trim()).filter(Boolean);
-  if (!values.length || values.length>30) throw Error('Informe de 1 a 30 contatos.');
+  if (!values.length) throw Error('Informe ao menos um contato.');
   return [...new Set(values.map(v=>{
     if (!/^[+\d\s().-]+$/.test(v)) throw Error(`Número inválido: ${v}`);
     let n=v.replace(/\D/g,''); if (n.length===10 || n.length===11) n=`55${n}`;

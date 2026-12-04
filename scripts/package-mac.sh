@@ -44,10 +44,12 @@ ditto "$PYTHON_PREFIX" "$RESOURCES/python"
 # Headers and build metadata are not needed by the bundled inference runtime.
 rm -rf "$RESOURCES/python/include" "$RESOURCES/python/share" "$RESOURCES/python/lib/pkgconfig"
 uv pip install --python "$RESOURCES/python/bin/python3.12" \
-  --target "$RESOURCES/mlx-packages" -r "$ROOT/mlx-service/requirements.txt"
+  --target "$RESOURCES/mlx-packages" -r "$ROOT/mlx-service/requirements.txt" -r "$ROOT/video-service/requirements.txt"
 rm -rf "$STAGE/python-download"
 # Include the inference service sources; weights stay in Application Support, outside the app.
 ditto --norsrc "$ROOT/mlx-service" "$RESOURCES/mlx-service"
+ditto --norsrc "$ROOT/video-service" "$RESOURCES/video-service"
+rm -rf "$RESOURCES/video-service/__pycache__"
 rm -rf "$RESOURCES/mlx-service/.venv" "$RESOURCES/mlx-service/__pycache__"
 # Ad-hoc signature supports local testing. Public distribution requires Developer ID + notarization.
 xattr -cr "$APP"

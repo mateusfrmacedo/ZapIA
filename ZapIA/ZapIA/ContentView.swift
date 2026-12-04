@@ -11,7 +11,6 @@ struct ContentView: View {
                     Label("Início", systemImage: "house").tag(SidebarItem.onboarding)
                     Label("Conversas", systemImage: "bubble.left.and.bubble.right").tag(SidebarItem.chats)
                     Label("Atendimento", systemImage: "list.bullet.rectangle").tag(SidebarItem.automation)
-                    Label("Comandos", systemImage: "command").tag(SidebarItem.commands)
                 }
                 Section {
                     Label("Ajustes", systemImage: "gearshape").tag(SidebarItem.settings)
@@ -23,13 +22,11 @@ struct ContentView: View {
         } detail: {
             switch selection ?? .onboarding {
             case .onboarding:
-                OnboardingView(onChooseChats: { selection = .chats }, onCommands: { selection = .commands })
+                OnboardingView(onChooseChats: { selection = .chats })
             case .chats:
                 ChatListView()
             case .automation:
                 AutomationView()
-            case .commands:
-                CommandsView()
             case .settings:
                 SettingsView()
             }
@@ -39,6 +36,9 @@ struct ContentView: View {
             ToolbarItem(placement: .primaryAction) {
                 Label(bridge.sessionStatus.state.label, systemImage: "circle.fill")
                     .font(.caption)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .layoutPriority(1)
                     .foregroundStyle(bridge.sessionStatus.state.color)
                     .labelStyle(.titleAndIcon)
                     .accessibilityLabel("WhatsApp: \(bridge.sessionStatus.state.label)")
@@ -48,7 +48,7 @@ struct ContentView: View {
 }
 
 private enum SidebarItem: Hashable {
-    case onboarding, chats, automation, commands, settings
+    case onboarding, chats, automation, settings
 }
 
 #Preview {

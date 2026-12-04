@@ -108,11 +108,14 @@ struct AutomationView: View {
             }
             Section {
                 DisclosureGroup("Enviar comunicado") {
-                    TextField("Números com DDD, um por linha (máximo 30)", text: $recipients, axis: .vertical).lineLimit(3...5)
+                    TextField("Números com DDD, um por linha", text: $recipients, axis: .vertical).lineLimit(3...8)
+                    Text("Sem limite de destinatários. Envio em sequência, com intervalo de 2 segundos.")
+                        .font(.caption).foregroundStyle(.secondary)
                     TextField("Mensagem", text: $message, axis: .vertical).lineLimit(3...8)
                     Toggle("Os contatos autorizaram o recebimento", isOn: $consent)
                     Button(sending ? "Enviando…" : "Revisar envio…") { confirmSend = true }
                     .disabled(sending || !consent || recipients.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    if sending { ProgressView("Enviando comunicado…") }
                     if !broadcastFeedback.isEmpty { Text(broadcastFeedback).textSelection(.enabled) }
                 }
             }

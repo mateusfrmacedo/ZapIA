@@ -25,6 +25,8 @@ import {
 
 import { CREATING_STICKER, botCommand, type DownloadSticker, type StickerService } from "../stickers/service.js";
 
+import { videoRequest, SENDING_VIDEO, type VideoDownloadService, type VideoReply } from "../downloads/service.js";
+
 export type SendTextFn = (chatId: string, text: string) => Promise<{ messageId: string }>;
 type PendingMessage = InboundMessage & { downloadImage?: DownloadImage; downloadSticker?: DownloadSticker };
 
@@ -34,6 +36,7 @@ export type PipelineDeps = {
   store: MessageStore;
   engine: ReplyEngine;
   sendText: SendTextFn;
+  editProgress?: (chatId: string, messageId: string, text: string) => Promise<void>;
   images?: {
     engine: Pick<ComfyImageEngine, "reply">;
     send: (chatId: string, image: Buffer) => Promise<{ messageId: string }>;
@@ -42,6 +45,10 @@ export type PipelineDeps = {
     engine: Pick<StickerService, "reply">;
     send: (chatId: string, sticker: Buffer, animated: boolean, audio?: Buffer, duration?: number) => Promise<{ messageId: string }>;
     sendAudio: (chatId: string, audio: Buffer) => Promise<{ messageId: string }>;
+  };
+  downloads?: {
+    engine: Pick<VideoDownloadService, "reply">;
+    send: (chatId: string, file: { path: string; filename: string; mimeType: string }) => Promise<{ messageId: string }>;
   };
   /** Returns whether chatId is in the selected auto-reply set. */
   isSelected: (chatId: string) => boolean;
@@ -56,6 +63,8 @@ export type PipelineOptions = {
   cooldownMs?: number;
   contextSize?: number;
   allowGroups?: boolean;
+  replyToAllIncoming?: boolean;
+  groupMentionsOnly?: boolean;
   systemPrompt?: string;
   activityLimit?: number;
 };
@@ -66,9 +75,13 @@ export class MessagePipeline extends EventEmitter {
   private store: MessageStore;
   private engine: ReplyEngine;
   private sendText: SendTextFn;
+  private editProgress?: PipelineDeps["editProgress"];
+  private downloads?: PipelineDeps["downloads"];
+  private downloadEpoch = 0;
+  private downloadChatEpochs = new Map<string, number>();
   private stickers?: PipelineDeps["stickers"];
   private images?: PipelineDeps["images"];
-  private isSelected: (chatId: string) => boolean;
+  private isManuallySelected: (chatId: string) => boolean;
   private selectedCountFn: () => number;
   private isGroupFn?: (chatId: string) => boolean;
 
@@ -77,6 +90,8 @@ export class MessagePipeline extends EventEmitter {
   private cooldownMs: number;
   private contextSize: number;
   private allowGroups: boolean;
+  private replyToAllIncoming: boolean;
+  private groupMentionsOnly: boolean;
   private systemPrompt: string;
   private activityLimit: number;
 
@@ -87,7 +102,7 @@ export class MessagePipeline extends EventEmitter {
   private debounceTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private pendingLatest = new Map<string, PendingMessage>();
   private lastSentAt = new Map<string, number>();
-  private sendingChats = new Set<string>();
+  private sendingChats = new Map<string, number>();
   private generation = 0;
   private chatGenerations = new Map<string, number>();
   private activeReplies = new Map<symbol, "generating" | "sending">();
@@ -99,9 +114,11 @@ export class MessagePipeline extends EventEmitter {
     this.store = deps.store;
     this.engine = deps.engine;
     this.sendText = deps.sendText;
+    this.editProgress = deps.editProgress;
     this.images = deps.images;
     this.stickers = deps.stickers;
-    this.isSelected = deps.isSelected;
+    this.downloads = deps.downloads;
+    this.isManuallySelected = deps.isSelected;
     this.selectedCountFn = deps.selectedCount;
     this.isGroupFn = deps.isGroup;
 
@@ -110,8 +127,19 @@ export class MessagePipeline extends EventEmitter {
     this.cooldownMs = opts.cooldownMs ?? 0;
     this.contextSize = opts.contextSize ?? 12;
     this.allowGroups = opts.allowGroups ?? false;
+    this.replyToAllIncoming = opts.replyToAllIncoming ?? false;
+    this.groupMentionsOnly = opts.groupMentionsOnly ?? false;
     this.systemPrompt = (opts.systemPrompt ?? defaultSystemPrompt()).trim();
     this.activityLimit = opts.activityLimit ?? 80;
+  }
+
+  private isSelected(chatId: string): boolean {
+    return this.isManuallySelected(chatId) || (this.replyToAllIncoming && /@(s\.whatsapp\.net|lid|g\.us)$/.test(chatId));
+  }
+
+  private canReplyInGroup(msg: InboundMessage): boolean {
+    const group = this.isGroupFn?.(msg.chatId) ?? msg.chatId.endsWith("@g.us");
+    return !group || (this.allowGroups && (!this.groupMentionsOnly || msg.mentionsBot === true));
   }
 
   getStatus(): PipelineStatus {
@@ -124,6 +152,8 @@ export class MessagePipeline extends EventEmitter {
       cooldownMs: this.cooldownMs,
       contextSize: this.contextSize,
       allowGroups: this.allowGroups,
+      replyToAllIncoming: this.replyToAllIncoming,
+      groupMentionsOnly: this.groupMentionsOnly,
       selectedCount: this.selectedCountFn(),
       pendingChats: this.pendingLatest.size,
       lastActivityAt: this.lastActivityAt,
@@ -138,6 +168,7 @@ export class MessagePipeline extends EventEmitter {
   setEnabled(enabled: boolean): PipelineStatus {
     this.enabled = enabled;
     if (!enabled) {
+      this.downloadEpoch++;
       this.clearDebounces();
       this.setPhase("idle");
     }
@@ -163,7 +194,14 @@ export class MessagePipeline extends EventEmitter {
     if (typeof params.contextSize === "number" && params.contextSize >= 1) {
       this.contextSize = Math.min(40, Math.floor(params.contextSize));
     }
-    if (typeof params.allowGroups === "boolean") this.allowGroups = params.allowGroups;
+    for (const key of ["allowGroups", "replyToAllIncoming", "groupMentionsOnly"] as const) {
+      const next = params[key];
+      if (typeof next === "boolean" && next !== this[key]) {
+        this[key] = next;
+        this.downloadEpoch++;
+        this.clearDebounces();
+      }
+    }
     if (typeof params.systemPrompt === "string" && params.systemPrompt.trim()) {
       const nextPrompt = params.systemPrompt.trim();
       if (nextPrompt !== this.systemPrompt) this.clearDebounces();
@@ -172,6 +210,7 @@ export class MessagePipeline extends EventEmitter {
     // modelId is handled by ManagedReplyEngine via index.ts / model.configure —
     // pipeline only stores timing/prompt knobs.
     if (params.enabled === false) {
+      this.downloadEpoch++;
       this.clearDebounces();
       this.setPhase("idle");
     }
@@ -225,11 +264,11 @@ export class MessagePipeline extends EventEmitter {
 
     const isGroup =
       meta?.isGroup ?? this.isGroupFn?.(msg.chatId) ?? msg.chatId.endsWith("@g.us");
-    if (isGroup && !this.allowGroups) {
+    if (isGroup && (!this.allowGroups || (this.groupMentionsOnly && !msg.mentionsBot))) {
       this.pushActivity({
         kind: "skipped_group",
         chatId: msg.chatId,
-        detail: "Grupos desabilitados no MVP",
+        detail: this.allowGroups ? "Grupo: aguardando menção ao bot" : "Respostas em grupos desativadas",
         messageId: msg.messageId,
       });
       return;
@@ -255,12 +294,21 @@ export class MessagePipeline extends EventEmitter {
       return;
     }
 
-    this.scheduleReply({ ...msg, downloadImage: meta?.downloadImage, downloadSticker: meta?.downloadSticker });
+    const pending = { ...msg, downloadImage: meta?.downloadImage, downloadSticker: meta?.downloadSticker };
+    if (this.downloads && videoRequest(msg.text)) {
+      const timer = this.debounceTimers.get(msg.chatId);
+      if (timer) clearTimeout(timer);
+      this.debounceTimers.delete(msg.chatId);
+      this.pendingLatest.delete(msg.chatId);
+      this.chatGenerations.set(msg.chatId, ++this.generation);
+      void this.runReply(pending);
+    } else this.scheduleReply(pending);
   }
 
-  cancelPending(): void { this.clearDebounces(); }
+  cancelPending(): void { this.downloadEpoch++; this.clearDebounces(); }
 
   cancelChat(chatId: string): void {
+    this.downloadChatEpochs.set(chatId, (this.downloadChatEpochs.get(chatId) ?? 0) + 1);
     this.chatGenerations.delete(chatId);
     const timer = this.debounceTimers.get(chatId);
     if (timer) clearTimeout(timer);
@@ -346,18 +394,27 @@ export class MessagePipeline extends EventEmitter {
       return;
     }
 
+    const downloadRequest = this.downloads ? videoRequest(msg.text) : undefined;
     const last = this.lastSentAt.get(msg.chatId) ?? 0;
     const since = Date.now() - last;
-    if (since < this.cooldownMs || this.sendingChats.has(msg.chatId)) {
+    if (!downloadRequest && (since < this.cooldownMs || this.sendingChats.has(msg.chatId))) {
       // A send/configuration may have changed the deadline since the timer was set.
       this.scheduleReply(msg);
       return;
     }
 
     const gen = this.chatGenerations.get(msg.chatId);
-    const isCurrent = () => gen === this.chatGenerations.get(msg.chatId) &&
+    let isCurrent = () => gen === this.chatGenerations.get(msg.chatId) &&
       this.enabled && this.isSelected(msg.chatId) &&
-      (this.allowGroups || !(this.isGroupFn?.(msg.chatId) ?? msg.chatId.endsWith("@g.us")));
+      this.canReplyInGroup(msg);
+    let downloaded: VideoReply | undefined;
+    if (downloadRequest) {
+      const epoch = this.downloadEpoch, chatEpoch = this.downloadChatEpochs.get(msg.chatId) ?? 0;
+      // Ordinary conversation does not cancel a long download. Manual takeover and switches do.
+      isCurrent = () => epoch === this.downloadEpoch && chatEpoch === (this.downloadChatEpochs.get(msg.chatId) ?? 0)
+        && this.enabled && this.isSelected(msg.chatId)
+        && this.canReplyInGroup(msg);
+    }
     const job = Symbol(msg.chatId);
     this.activeReplies.set(job, "generating");
     try {
@@ -366,24 +423,37 @@ export class MessagePipeline extends EventEmitter {
 
       const routed = this.routeReply?.(msg);
       if (routed === null) return;
-      const sticker = this.stickers && routed === undefined && botCommand(msg.text)
-        ? await this.stickers.engine.reply(msg.text, isCurrent, msg.downloadSticker, async () => {
-          if (!isCurrent()) return;
-          this.sendingChats.add(msg.chatId);
-          this.activeReplies.set(job, "sending");
-          try {
-            const sent = await this.sendText(msg.chatId, CREATING_STICKER);
-            this.recordOutbound(msg.chatId, sent.messageId, CREATING_STICKER);
-          } finally {
-            this.sendingChats.delete(msg.chatId);
-            this.activeReplies.set(job, "generating");
-            const queued = this.pendingLatest.get(msg.chatId);
-            if (queued && this.enabled && !this.debounceTimers.has(msg.chatId)) this.scheduleReply(queued);
+      let progressMessageId: string | undefined;
+      const notifyProgress = async (text: string) => {
+        if (!isCurrent()) return;
+        this.beginSend(msg.chatId);
+        this.activeReplies.set(job, "sending");
+        try {
+          if (downloadRequest && progressMessageId && this.editProgress) {
+            try {
+              await this.editProgress(msg.chatId, progressMessageId, text);
+              this.recordOutbound(msg.chatId, progressMessageId, text);
+              return;
+            } catch { /* Expired/unsupported edits fall back to a fresh progress message. */ }
           }
-        }) : undefined;
-      const request = !sticker && this.images && routed === undefined ? imageRequest(msg.text, Boolean(msg.downloadImage)) : undefined;
+          const sent = await this.sendText(msg.chatId, text);
+          progressMessageId = sent.messageId;
+          this.recordOutbound(msg.chatId, sent.messageId, text);
+        } finally {
+          this.endSend(msg.chatId);
+          this.activeReplies.set(job, "generating");
+          const queued = this.pendingLatest.get(msg.chatId);
+          if (queued && this.enabled && !this.debounceTimers.has(msg.chatId)) this.scheduleReply(queued);
+        }
+      };
+      if (downloadRequest && this.downloads && routed === undefined) {
+        downloaded = await this.downloads.engine.reply(downloadRequest, isCurrent, notifyProgress);
+      }
+      const sticker = !downloaded && this.stickers && routed === undefined && botCommand(msg.text)
+        ? await this.stickers.engine.reply(msg.text, isCurrent, msg.downloadSticker, () => notifyProgress(CREATING_STICKER)) : undefined;
+      const request = !downloaded && !sticker && this.images && routed === undefined ? imageRequest(msg.text, Boolean(msg.downloadImage)) : undefined;
       const media = request && this.images ? await this.images.engine.reply(request, isCurrent, msg.downloadImage) : undefined;
-      const reply = (sticker ? ("sticker" in sticker ? sticker.description : sticker.text) : media ? ("image" in media ? media.description : media.text) : routed ??
+      const reply = (downloaded ? ("path" in downloaded ? downloaded.description : downloaded.text) : sticker ? ("sticker" in sticker ? sticker.description : sticker.text) : media ? ("image" in media ? media.description : media.text) : routed ??
         await this.engine.generate({
           chatId: msg.chatId,
           systemPrompt: this.systemPrompt,
@@ -406,17 +476,27 @@ export class MessagePipeline extends EventEmitter {
 
       if (!isCurrent()) return;
 
+      if (downloaded && "path" in downloaded) await notifyProgress(SENDING_VIDEO);
+      if (!isCurrent()) return;
       this.activeReplies.set(job, "sending");
-      this.sendingChats.add(msg.chatId);
+      this.beginSend(msg.chatId);
       this.setPhase("sending");
       this.emitStatus();
 
-      const { messageId } = sticker && "sticker" in sticker && this.stickers
+      const { messageId } = downloaded && "path" in downloaded && this.downloads
+        ? await this.downloads.send(msg.chatId, downloaded)
+        : sticker && "sticker" in sticker && this.stickers
         ? await this.stickers.send(msg.chatId, sticker.sticker, sticker.animated, sticker.audioMode === "native" ? sticker.audio : undefined, sticker.duration)
         : media && "image" in media && this.images
         ? await this.images.send(msg.chatId, media.image)
         : await this.sendText(msg.chatId, reply);
       this.recordOutbound(msg.chatId, messageId, reply);
+      if (downloaded && "path" in downloaded && progressMessageId && this.editProgress && isCurrent()) {
+        try {
+          await this.editProgress(msg.chatId, progressMessageId, "Arquivo enviado. Download concluído.");
+          this.recordOutbound(msg.chatId, progressMessageId, "Arquivo enviado. Download concluído.");
+        } catch { /* The delivered document itself confirms completion when edits are unavailable. */ }
+      }
       if (sticker && "sticker" in sticker && sticker.audio && sticker.audioMode === "separate" && this.stickers && isCurrent()) {
         const audio = await this.stickers.sendAudio(msg.chatId, sticker.audio);
         this.recordOutbound(msg.chatId, audio.messageId, "[Áudio da figurinha]");
@@ -431,8 +511,15 @@ export class MessagePipeline extends EventEmitter {
         messageId,
       });
     } catch (err) {
-      if (gen !== this.chatGenerations.get(msg.chatId)) return;
+      if (!isCurrent()) return;
       const message = err instanceof Error ? err.message : String(err);
+      if (downloaded && "path" in downloaded) {
+        const text = "O download terminou, mas não consegui enviar o arquivo. Tente novamente com o link; se persistir, confira a conexão do WhatsApp.";
+        try {
+          const failed = await this.sendText(msg.chatId, text);
+          this.recordOutbound(msg.chatId, failed.messageId, text);
+        } catch { /* A disconnected session cannot receive the failure notice. */ }
+      }
       this.lastError = message;
       this.setPhase("error");
       this.pushActivity({
@@ -443,8 +530,9 @@ export class MessagePipeline extends EventEmitter {
       });
       this.emitStatus();
     } finally {
+      if (downloaded && "path" in downloaded) await downloaded.cleanup().catch(error => console.warn("[zapia-download] limpeza", error));
       if (this.activeReplies.get(job) === "sending") {
-        this.sendingChats.delete(msg.chatId);
+        this.endSend(msg.chatId);
         const queued = this.pendingLatest.get(msg.chatId);
         if (queued && this.enabled && !this.debounceTimers.has(msg.chatId)) this.scheduleReply(queued);
       }
@@ -452,6 +540,16 @@ export class MessagePipeline extends EventEmitter {
       if (this.chatGenerations.get(msg.chatId) === gen) this.chatGenerations.delete(msg.chatId);
       this.finishIdleIfQuiet();
     }
+  }
+
+  private beginSend(chatId: string): void {
+    this.sendingChats.set(chatId, (this.sendingChats.get(chatId) ?? 0) + 1);
+  }
+
+  private endSend(chatId: string): void {
+    const count = this.sendingChats.get(chatId) ?? 0;
+    if (count <= 1) this.sendingChats.delete(chatId);
+    else this.sendingChats.set(chatId, count - 1);
   }
 
   private finishIdleIfQuiet(): void {

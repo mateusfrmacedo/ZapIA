@@ -171,3 +171,21 @@ it("provides sticker downloads for captions and replies, excluding view-once med
   }
   for (let i = 3; i < 6; i++) assert.equal(incoming[i]![2], undefined);
 });
+
+it("sends downloaded videos as documents and edits the progress message", async t => {
+  const ev = new EventEmitter();
+  const sent: Array<{ chat: string; content: any; options: any }> = [];
+  const h = setup(t, { makeSocket: (() => ({ ev, end: () => {}, user: { id: "test", name: "Test" },
+    sendMessage: async (chat: string, content: any, options: any) => {
+      sent.push({ chat, content, options }); return { key: { id: "sent" } };
+    },
+  })) as unknown as SessionDependencies["makeSocket"] });
+  await h.session.start(); ev.emit("connection.update", { connection: "open" });
+  await h.session.sendDocument("test@s.whatsapp.net", { path: "/tmp/video.mp4", filename: "video.mp4", mimeType: "video/mp4" });
+  assert.deepEqual(sent[0]!.content.document, { url: "/tmp/video.mp4" });
+  assert.equal(sent[0]!.content.video, undefined);
+  assert.equal(sent[0]!.content.fileName, "video.mp4");
+  assert.equal(sent[0]!.options.mediaUploadTimeoutMs, 300_000);
+  await h.session.editProgress("test@s.whatsapp.net", "progress-id", "Enviando arquivo…");
+  assert.equal(sent[1]!.content.edit.id, "progress-id");
+});

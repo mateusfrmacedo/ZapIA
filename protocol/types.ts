@@ -34,6 +34,8 @@ export interface Chat {
 }
 
 export interface InboundMessage {
+  /** Explicit mention of this account, verified against WhatsApp JIDs. */
+  mentionsBot?: boolean;
   chatId: string;
   messageId: string;
   text: string;
@@ -70,6 +72,8 @@ export interface PipelineConfigureParams {
   cooldownMs?: number;
   contextSize?: number;
   allowGroups?: boolean;
+  replyToAllIncoming?: boolean;
+  groupMentionsOnly?: boolean;
   systemPrompt?: string;
   /** Preferred MLX catalog id (e.g. qwen2.5-7b-instruct-4bit). */
   modelId?: string;
@@ -137,6 +141,8 @@ export interface PipelineStatus {
   cooldownMs: number;
   contextSize: number;
   allowGroups: boolean;
+  replyToAllIncoming?: boolean;
+  groupMentionsOnly?: boolean;
   selectedCount: number;
   pendingChats: number;
   lastActivityAt: number | null;

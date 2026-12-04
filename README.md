@@ -6,9 +6,15 @@
 
 **WhatsApp com IA local, figurinhas, menus programados e atendimento humano em um único app para Mac.**
 
-[**Versão 0.5.1 e downloads**](https://github.com/mateusfrmacedo/ZapIA/releases/tag/v0.5.1) · [Compilação do instalador](https://github.com/mateusfrmacedo/ZapIA/actions/workflows/release-mac.yml) · [Última versão estável](https://github.com/mateusfrmacedo/ZapIA/releases/latest)
+[**Versão 0.6.0 e downloads**](https://github.com/mateusfrmacedo/ZapIA/releases/tag/v0.6.0) · [Compilação do instalador](https://github.com/mateusfrmacedo/ZapIA/actions/workflows/release-mac.yml) · [Última versão estável](https://github.com/mateusfrmacedo/ZapIA/releases/latest)
 
-## Novidades da versão 0.5.1
+## Novidades da versão 0.6.0
+
+- **Downloads com yt-dlp:** escreva `baixar LINK` e receba o vídeo como arquivo/documento, sem recompressão pelo ZapIA.
+- **Progresso no WhatsApp:** aviso de início, percentual e tempo estimado por etapa quando o site fornece esses dados, além do aviso de envio.
+- **Ajuda completa:** `comandos` ou `ajuda` mostra todas as funções, exemplos de palavras e requisitos.
+
+Os recursos da 0.5.1 continuam disponíveis:
 
 - **FigurinhaZap integrado:** transforme fotos e vídeos em figurinhas na mesma conta do WhatsApp.
 - **Comando simples:** envie a mídia com a legenda **figurinha**, ou responda à mídia com essa palavra.
@@ -25,14 +31,14 @@ As figurinhas funcionam sem carregar um modelo de IA.
 
 ## Baixar e instalar
 
-Abra a [página da versão 0.5.1](https://github.com/mateusfrmacedo/ZapIA/releases/tag/v0.5.1)
+Abra a [página da versão 0.6.0](https://github.com/mateusfrmacedo/ZapIA/releases/tag/v0.6.0)
 e procure **ZapIA-apple-silicon.dmg** em **Assets**. Abra o DMG e arraste o ZapIA para **Aplicativos**.
 
 > **Código-fonte não é instalador.** Os links **Source code (zip)** e **Source code (tar.gz)**
 > contêm o projeto para desenvolvimento. O DMG só é anexado depois que a compilação e os testes
 > do pacote terminam com sucesso. Se ainda não estiver listado, acompanhe o
 > [GitHub Actions](https://github.com/mateusfrmacedo/ZapIA/actions/workflows/release-mac.yml).
-> A versão 0.4.1 não inclui as novidades da 0.5.1.
+> A versão 0.4.1 não inclui as novidades da 0.6.0.
 
 Requer **macOS 14+ e Apple Silicon (M1 ou superior)**. O instalador inclui Node, Python, MLX,
 FFmpeg, FFprobe e o bridge; não exige Xcode ou Terminal para usar o app.
@@ -60,9 +66,8 @@ uma mensagem solta depois da mídia não cria a associação.
 | Área | O que fazer |
 |---|---|
 | **Início** | Conectar pelo QR, ver a conta e ativar o bot |
-| **Conversas** | Buscar contatos e ligar ou desligar o bot por conversa |
+| **Conversas** | Responder a todos, selecionar chats e controlar respostas em grupos |
 | **Atendimento** | Escolher IA, Menu ou Menu + IA; editar respostas e salvar |
-| **Comandos** | Consultar como criar figurinhas, pedir ajuda e usar imagens |
 | **Ajustes** | Escolher o modelo e editar a personalidade da IA |
 
 Saudação, horário, atendentes e comunicados ficam recolhidos em Atendimento.
@@ -78,7 +83,7 @@ As decisões visuais estão em [DESIGN.md](DESIGN.md).
 <summary>Capturas da interface anterior</summary>
 
 As imagens abaixo são da versão anterior, em modo demonstração com dados fictícios.
-Não representam as telas simplificadas da 0.5.1.
+Não representam as telas simplificadas da 0.6.0.
 
 ![Atendimento da interface anterior](docs/images/atendimento.jpg)
 ![Respostas e atendentes da interface anterior](docs/images/respostas-e-atendentes.jpg)
@@ -103,7 +108,7 @@ Na seção **Atendimento**, escolha e salve um dos modos:
 
 A tela permite cadastrar, editar, ativar e excluir respostas, sub-respostas e
 atendentes; definir expediente por dia (incluindo virada da meia-noite), saudação
-com `{saudacao}` e `{nome}`, aviso global e comunicados para até 30 contatos.
+com `{saudacao}` e `{nome}`, aviso global e comunicados sem limite de destinatários.
 **Salvar** aplica as alterações. O expediente e a saudação se aplicam
 aos modos de menu; as pausas de atendimento humano valem para todos os modos.
 
@@ -166,12 +171,13 @@ Não precisa abrir outro Terminal para o bridge. Se o bridge já estiver rodando
 ## Figurinhas — integração com FigurinhaZap
 
 O ZapIA usa o conversor do [FigurinhaZap](https://github.com/mateusfrmacedo/figurinhaZap)
-na mesma sessão do WhatsApp. A tela **Início** reúne QR, conexão e ativação;
-**Comandos** mostra as instruções de uso. A navegação tem Início, Conversas, Atendimento, Comandos e Ajustes.
+na mesma sessão do WhatsApp. A tela **Início** reúne QR, conexão e ativação.
+Digite **comandos** no WhatsApp para ver funções e exemplos. A navegação tem Início, Conversas, Atendimento e Ajustes.
 Diagnóstico e atividade ficam em **Ajustes → Avançado**.
 
 | Comando | Resultado |
 |---|---|
+| `baixar LINK` ou `download LINK` | Vídeo público como arquivo, com progresso, estimativa e aviso de envio |
 | `figurinha` | Foto em WebP estático; vídeo em figurinha animada com som nativo |
 | `figurinha !sem-audio` | Figurinha sem som |
 | `figurinha !audio-separado` | Figurinha e áudio do vídeo em mensagens separadas |
@@ -199,6 +205,42 @@ feche o FigurinhaZap se estiver usando a mesma conta.
 Os instaladores são compilados e testados no GitHub Actions antes da publicação.
 Para executar pelo código-fonte, use `./scripts/run-mac.sh`. Para gerar um instalador,
 use `./scripts/package-mac.sh` no Mac. Créditos: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+## Baixar vídeos pelo WhatsApp
+
+```text
+baixar https://www.youtube.com/watch?v=SEU_VIDEO
+```
+
+Também aceita `download LINK`, `/baixar LINK` e `/download LINK`.
+Envie um link público de **YouTube, Instagram, TikTok, X/Twitter, Facebook ou Vimeo**.
+O comando funciona nos três modos de atendimento, com a conversa e o controle global ativados.
+
+O bot informa que está buscando o vídeo, envia progresso e tempo restante **estimado por etapa**
+(vídeo/áudio), e avisa **“Estou enviando o arquivo”** antes de anexar o documento.
+Quando o site não permite calcular o tempo, o aviso informa que a estimativa ainda não está disponível.
+As atualizações são espaçadas para não encher a conversa de mensagens.
+
+- **Qualidade:** melhor formato disponível no site; vídeo e áudio são reunidos sem recodificar.
+  O envio é como **documento**, evitando a recompressão do envio comum de vídeos no WhatsApp.
+  O contêiner pode ser MP4, MKV ou WebM, conforme os formatos de origem.
+- **Limites:** um vídeo por comando, até **20 minutos e 250 MB**, com até 10 minutos para concluir o download.
+  Arquivos maiores são recusados; a resolução não é reduzida automaticamente.
+- **Fila:** um download/envio de cada vez, com até três pedidos na fila contando o atual.
+- **Requisitos:** yt-dlp, seu componente EJS, Python, Node e FFmpeg já são incluídos no instalador.
+  Não precisa preparar Qwen para baixar.
+- **Disponibilidade:** alguns sites bloqueiam downloads, exigem login ou mudam suas regras.
+  Esta integração não importa cookies, não autentica contas e não baixa conteúdo protegido por DRM,
+  transmissões ao vivo ou playlists. Use conteúdo que você tenha permissão para baixar.
+- **Controle:** mensagens normais não cancelam o download. Desligar respostas, remover a conversa
+  da seleção ou assumir o atendimento manualmente cancela o trabalho pendente. Arquivos temporários
+  são removidos após o envio ou em caso de falha/cancelamento.
+
+A lista completa de funções e exemplos está no comando **comandos** do WhatsApp.
+A implementação usa [yt-dlp](https://github.com/yt-dlp/yt-dlp); a coleção
+[media-downloader](https://github.com/topics/media-downloader) foi consultada como referência.
+Para desenvolvimento, instale `video-service/requirements.txt` em um ambiente Python e configure
+`ZAPIA_VIDEO_PYTHON` e `ZAPIA_VIDEO_PYTHONPATH`. O script de empacotamento inclui tudo no DMG.
 
 ## Criar e editar imagens pelo WhatsApp
 
@@ -437,9 +479,9 @@ node --import tsx ../scripts/smoke-persona.mts
 
 | Camada | Estado |
 |---|---|
-| SwiftUI macOS (Início, Conversas, Atendimento, Comandos e Ajustes) | Implementado; interface compilada no Mac |
+| SwiftUI macOS (Início, Conversas, Atendimento e Ajustes) | Implementado; interface compilada no Mac |
 | FigurinhaZap integrado (WebP estático/animado, som nativo, aviso e ajuda) | Conversões reais e testes do bridge aprovados |
-| DMG 0.5.1 | Disponibilidade em Assets após compilação e teste do pacote no GitHub Actions |
+| DMG 0.6.0 | Disponibilidade em Assets após compilação e teste do pacote no GitHub Actions |
 | Node bridge + Baileys + JSON-RPC (Unix socket) | ✅ |
 | Pipeline (filtro, debounce, cooldown, contexto SQLite, send) | ✅ |
 | `mlx-service` (Python + mlx-lm) + `ManagedReplyEngine` | Runtime incluído; erro visível sem demonstrações automáticas |
@@ -456,6 +498,7 @@ bridge/                # Node + Baileys + pipeline, atendimento, figurinhas e cl
 mlx-service/           # Helper HTTP local (mlx-lm) — Apple Silicon
 protocol/              # JSON-RPC docs + types (TS; espelhado em Swift)
 scripts/run-mac.sh     # Instalar dependências, compilar e abrir no Mac
+video-service/         # Download com yt-dlp e progresso em JSON
 scripts/package-mac.sh # Gerar DMG e ZIP do app
 .github/workflows/     # Compilação, teste e publicação da versão
 DESIGN.md              # Diretrizes da interface
@@ -526,6 +569,8 @@ ZAPIA_TOKEN=dev-token-change-me npm run serve   # estável (sem watch)
 | `ZAPIA_MLX_MANAGED` | automático no Mac; `0` desliga o início automático |
 | `ZAPIA_MLX_PYTHON` | Python incluído no app ou `.venv` do checkout |
 | `ZAPIA_MLX_PYTHONPATH` | Bibliotecas MLX incluídas no app |
+| `ZAPIA_VIDEO_PYTHON` | Python incluído no app |
+| `ZAPIA_VIDEO_PYTHONPATH` | Bibliotecas Python incluídas no app |
 
 **Logout** (`session.logout` / UI) apaga só `ZAPIA_AUTH`. Contexto SQLite fica em `ZAPIA_DATA`.
 
@@ -548,3 +593,11 @@ O ZapIA usa **Baileys** para todos os recursos. O app gerencia o bridge como pro
 ## Licença / uso
 
 Projeto pessoal / experimental. Sem afiliação com Meta/WhatsApp.
+
+### Responder a todos e controlar grupos
+
+Em **Conversas**, ative **Responder a todos** para atender chats existentes e novos sem selecionar cada um. Isso também liga **Respostas e comandos**, o interruptor geral. Ao desligar Responder a todos, volta a valer a seleção individual anterior.
+
+O controle **Grupos** é separado: **Não responder**, **Só quando mencionado** (marque a conta do bot com @ e escreva o pedido) ou **Responder sempre**. A opção vale para grupos selecionados, ou todos os grupos quando Responder a todos estiver ativo. Grupos ficam desativados até você escolher.
+
+Em **Atendimento → Enviar comunicado**, não há limite de 30 destinatários. A lista elimina números repetidos, mantém a revisão antes do envio, o consentimento e o intervalo de 2 segundos entre mensagens.

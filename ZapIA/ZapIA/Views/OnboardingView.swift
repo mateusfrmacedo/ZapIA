@@ -6,7 +6,6 @@ struct OnboardingView: View {
     @EnvironmentObject private var store: AppStore
 
     var onChooseChats: () -> Void = {}
-    var onCommands: () -> Void = {}
 
     var body: some View {
         ScrollView {
@@ -77,7 +76,7 @@ struct OnboardingView: View {
                         Text("Até 7 s · 20 MB").font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Button("Comandos", action: onCommands).buttonStyle(.link)
+                    Text("Digite comandos no WhatsApp").font(.caption).foregroundStyle(.secondary)
                 }
                 }
             }
@@ -88,43 +87,5 @@ struct OnboardingView: View {
                 if !bridge.isConnected, !bridge.isBootstrapping { await bridge.bootstrapOnLaunch() }
             }
         }
-    }
-}
-
-struct CommandsView: View {
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                Text("Comandos").font(.largeTitle.bold())
-                Text("Envie no WhatsApp, em uma conversa ativa.")
-                    .foregroundStyle(.secondary)
-                CommandList()
-                Text("Vídeos até 7 s · Arquivos até 20 MB · Sem visualização única")
-                    .font(.callout).foregroundStyle(.secondary)
-            }.padding(28).frame(maxWidth: 640, alignment: .leading)
-        }.navigationTitle("Comandos")
-    }
-}
-
-private struct CommandList: View {
-    private let commands = [
-        ("figurinha", "Foto ou vídeo na legenda, ou em resposta à mídia. Vídeos mantêm o som."),
-        ("figurinha !sem-audio", "Crie uma figurinha sem som."),
-        ("figurinha !audio-separado", "Receba também o som do vídeo."),
-        ("comandos · ajuda", "Veja os comandos."),
-        ("menu · voltar", "Volte às opções do atendimento."),
-        ("/imagem descrição", "Crie uma imagem. Requer ComfyUI."),
-        ("/editar descrição", "Edite uma foto respondida. Requer ComfyUI.")
-    ]
-    var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            ForEach(commands, id: \.0) { command in
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(command.0).font(.body.monospaced().weight(.semibold))
-                    Text(command.1).font(.callout).foregroundStyle(.secondary)
-                }.textSelection(.enabled).padding(.vertical, 8)
-                if command.0 != commands.last?.0 { Divider() }
-            }
-        }.frame(maxWidth: .infinity, alignment: .leading)
     }
 }
