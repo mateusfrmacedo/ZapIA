@@ -10,6 +10,8 @@
 
 ## Novidades da versão 0.8.0
 
+- **Novo QR sem ficar preso:** em Início, **Desconectar e gerar QR** fica disponível mesmo enquanto o WhatsApp tenta conectar. **Tentar novamente** preserva a sessão; o novo botão limpa o pareamento e pede outro QR.
+
 - **Remover fundo:** envie uma foto com `remover fundo` na legenda ou responda à foto com essa frase. Receba um PNG transparente como arquivo.
 - **Tudo incluído:** rembg, ONNX Runtime e U2Net no DMG. A remoção é local, sem ComfyUI, sem Qwen e sem downloads de modelo no primeiro pedido.
 - **Criação e edição generativa de imagens removidas**, junto da integração ComfyUI.
@@ -607,3 +609,11 @@ Exemplo: `baixar LINK` → `mp4` → `720p` → `arquivo`. Para só música: `ba
 Como arquivo, permanece o teto de **2 GB**, sem limite de minutos. Para envio normal, mídias acima de 100 MB (vídeo) ou 16 MB (áudio) passam para documento com aviso, sem redução automática para caber. As restrições do WhatsApp e do site continuam valendo.
 
 Durante as escolhas, envie **cancelar** para abandonar ou outro link para começar um novo pedido. As escolhas expiram após 15 minutos sem interação e ficam separadas por pessoa e chat. Em grupos no modo Só quando mencionado, marque o bot também em cada escolha. Os controles de Conversas e as pausas de atendimento continuam valendo.
+
+### QR não aparece ou fica em Conectando
+
+Em **Início**, clique em **Desconectar e gerar QR**. Essa ação remove apenas o pareamento local do WhatsApp e solicita outro QR, preservando seus ajustes do ZapIA. Depois, no telefone, abra **WhatsApp → Aparelhos conectados → Conectar um aparelho** e escaneie o código.
+
+**Tentar novamente** reconecta preservando a sessão existente. Se estiver abrindo o app pela primeira vez, aguarde a inicialização do bridge para habilitar os controles. Uma tentativa sem resposta agora exibe erro após o prazo; falhas repetidas sem QR e pareamentos inválidos mostram orientação em vez de continuar indefinidamente. Logout e reconexão não ficam esperando para sempre uma conexão antiga travada.
+
+Se aparecer aviso de outra instância, feche as outras cópias do ZapIA/FigurinhaZap antes de tentar. O QR depende de uma conexão com o WhatsApp; erros de rede e códigos de recusa são exibidos na tela.

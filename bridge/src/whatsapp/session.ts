@@ -49,6 +49,8 @@ export type SessionDependencies = {
   retryBaseMs: number;
   retryMaxMs: number;
   random: () => number;
+  startupTimeoutMs: number;
+  logoutTimeoutMs: number;
 };
 
 export function reconnectDelay(attempt: number, base = 2_000, max = 30_000, random = Math.random): number {
@@ -74,6 +76,9 @@ export class WhatsAppSession extends EventEmitter {
   private epoch = 0;
   private reconnectAttempts = 0;
   private deps: SessionDependencies;
+  private hasShownQR = false;
+  private startupTimer: ReturnType<typeof setTimeout> | null = null;
+  private credentialWrites = new Set<Promise<void>>();
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(authDir: string, deps: Partial<SessionDependencies> = {}) {
@@ -81,7 +86,7 @@ export class WhatsAppSession extends EventEmitter {
     this.authDir = authDir;
     this.deps = { makeSocket: makeWASocket, useAuth: useMultiFileAuthState,
       fetchVersion: fetchLatestBaileysVersion, retryBaseMs: 2_000,
-      retryMaxMs: 30_000, random: Math.random, ...deps };
+      retryMaxMs: 30_000, random: Math.random, startupTimeoutMs: 45_000, logoutTimeoutMs: 2_000, ...deps };
   }
 
   getStatus(): SessionStatus {
@@ -182,8 +187,19 @@ export class WhatsAppSession extends EventEmitter {
     this.intentionalStop = false;
     this.clearReconnectTimer();
     const epoch = this.epoch;
+    this.clearStartupTimer();
+    this.startupTimer = setTimeout(() => {
+      this.startupTimer = null;
+      if (epoch !== this.epoch || this.intentionalStop || this.status.state === "connected" || this.status.state === "qr") return;
+      void this.endSocket();
+      this.startTask = null;
+      this.setStatus({ state: "error", me: null, lastError: "O WhatsApp não respondeu a tempo. Verifique a internet e use Tentar novamente ou Desconectar e gerar QR." });
+      if (this.readyAt > 0 || this.hasShownQR) this.scheduleReconnect();
+    }, this.deps.startupTimeoutMs);
+    this.startupTimer.unref();
     const task = this.openSocket(epoch).catch((err) => {
       if (this.intentionalStop || epoch !== this.epoch) return;
+      this.clearStartupTimer();
       this.setStatus({ state: "error", me: null,
         lastError: err instanceof Error ? err.message : String(err) });
       this.scheduleReconnect();
@@ -199,7 +215,9 @@ export class WhatsAppSession extends EventEmitter {
     this.intentionalStop = true;
     this.clearReconnectTimer();
     await this.endSocket();
-    await this.startTask;
+    // Old startup work is invalidated by endSocket; do not wait on a hung handshake.
+    this.startTask = null;
+    this.emit("qr", null);
     this.reconnectAttempts = 0;
     this.intentionalStop = false;
     await this.start();
@@ -213,15 +231,24 @@ export class WhatsAppSession extends EventEmitter {
   async logout(): Promise<SessionStatus> {
     this.intentionalStop = true;
     this.clearReconnectTimer();
+    this.clearStartupTimer();
+    const socket = this.sock;
     try {
-      if (this.sock) {
-        await this.sock.logout();
-      }
-    } catch (e) {
-      log.warn({ err: e }, "logout call failed; wiping auth anyway");
-    }
+      if (socket) await within(socket.logout(), this.deps.logoutTimeoutMs, "Tempo de logout excedido");
+    } catch (e) { log.warn({ err: e }, "logout unavailable; clearing local pairing"); }
     await this.endSocket();
-    wipeAuthDir(this.authDir);
+    this.startTask = null;
+    this.readyAt = 0;
+    this.hasShownQR = false;
+    this.reconnectAttempts = 0;
+    this.emit("qr", null);
+    try {
+      await within(Promise.allSettled([...this.credentialWrites]), 2_000, "Não consegui finalizar a sessão antiga. Reinicie o app e tente novamente.");
+      wipeAuthDir(this.authDir, true);
+    } catch (error) {
+      this.setStatus({ state: "error", me: null, lastError: error instanceof Error ? error.message : "Não consegui limpar a sessão." });
+      throw error;
+    }
     this.chatCache.clear();
     this.contactNames.clear();
     this.setStatus({
@@ -269,7 +296,11 @@ export class WhatsAppSession extends EventEmitter {
     this.sock = sock;
     const isCurrent = () => this.sock === sock && !this.intentionalStop && epoch === this.epoch;
     sock.ev.on("creds.update", () => {
-      if (isCurrent()) void saveCreds().catch((err) => log.error({ err }, "failed to save session credentials"));
+      if (!isCurrent()) return;
+      const writing = Promise.resolve().then(() => { if (isCurrent()) return saveCreds(); })
+        .catch((err) => log.error({ err }, "failed to save session credentials"))
+        .finally(() => this.credentialWrites.delete(writing));
+      this.credentialWrites.add(writing);
     });
 
     sock.ev.on("connection.update", (update) => {
@@ -277,11 +308,15 @@ export class WhatsAppSession extends EventEmitter {
       const { connection, lastDisconnect, qr } = update;
 
       if (qr) {
+        this.clearStartupTimer();
+        this.hasShownQR = true;
+        this.reconnectAttempts = 0;
         this.setStatus({ state: "qr", me: this.status.me, lastError: null });
         this.emit("qr", qr);
       }
 
       if (connection === "open") {
+        this.clearStartupTimer();
         if (!this.readyAt) this.readyAt = Date.now();
         this.reconnectAttempts = 0;
         const me = this.resolveMe();
@@ -291,6 +326,7 @@ export class WhatsAppSession extends EventEmitter {
       }
 
       if (connection === "close") {
+        this.clearStartupTimer();
         const err = lastDisconnect?.error as
           | (Error & { output?: { statusCode?: number } })
           | undefined;
@@ -302,6 +338,11 @@ export class WhatsAppSession extends EventEmitter {
         if (statusCode === DisconnectReason.connectionReplaced) {
           this.setStatus({ state: "error", me: null,
             lastError: "WhatsApp aberto por outra instância do ZapIA. Feche a outra cópia e use Reconectar." });
+          return;
+        }
+
+        if (statusCode === DisconnectReason.badSession || statusCode === DisconnectReason.multideviceMismatch) {
+          this.setStatus({ state: "error", me: null, lastError: "O pareamento salvo não é válido. Use Desconectar e gerar QR para conectar novamente." });
           return;
         }
 
@@ -319,7 +360,7 @@ export class WhatsAppSession extends EventEmitter {
         this.setStatus({
           state: "disconnected",
           me: null,
-          lastError: err?.message ?? "Conexão encerrada",
+          lastError: (err?.message ?? "Conexão encerrada") + (statusCode ? ` (código ${statusCode})` : ""),
         });
         this.scheduleReconnect();
       }
@@ -407,6 +448,10 @@ export class WhatsAppSession extends EventEmitter {
   private scheduleReconnect(): void {
     this.clearReconnectTimer();
     if (this.intentionalStop) return;
+    if (this.readyAt === 0 && this.reconnectAttempts >= 3) {
+      this.setStatus({ state: "error", me: null, lastError: "Não consegui obter o QR do WhatsApp. Verifique a internet e use Desconectar e gerar QR para iniciar uma nova sessão." + (this.status.lastError ? ` Detalhe: ${this.status.lastError}` : "") });
+      return;
+    }
     const delay = reconnectDelay(this.reconnectAttempts++, this.deps.retryBaseMs, this.deps.retryMaxMs, this.deps.random);
     log.info({ attempt: this.reconnectAttempts, delayMs: delay }, "reconnecting WhatsApp");
     this.reconnectTimer = setTimeout(() => {
@@ -422,7 +467,13 @@ export class WhatsAppSession extends EventEmitter {
     }
   }
 
+  private clearStartupTimer(): void {
+    if (this.startupTimer) clearTimeout(this.startupTimer);
+    this.startupTimer = null;
+  }
+
   private async endSocket(): Promise<void> {
+    this.clearStartupTimer();
     this.epoch += 1;
     const sock = this.sock;
     this.sock = null;
@@ -558,7 +609,7 @@ export class WhatsAppSession extends EventEmitter {
   }
 }
 
-function wipeAuthDir(authDir: string): void {
+function wipeAuthDir(authDir: string, strict = false): void {
   try {
     if (!fs.existsSync(authDir)) return;
     for (const entry of fs.readdirSync(authDir)) {
@@ -566,6 +617,7 @@ function wipeAuthDir(authDir: string): void {
     }
   } catch (e) {
     log.warn({ err: e, authDir }, "failed to wipe auth dir");
+    if (strict) throw Error("Não consegui limpar a sessão local. Verifique as permissões e tente novamente.");
   }
 }
 
@@ -606,4 +658,11 @@ export function botMention(msg: WAMessage, ownIds: (string | null | undefined)[]
     if (/^\d+$/.test(number)) text = text.replace(new RegExp(`@${number}(?=\\s|$|[,.:;!?])`, "g"), "");
   }
   return { text: text.trim() || "oi", mentionsBot: true };
+}
+
+async function within<T>(operation: Promise<T>, timeoutMs: number, message: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([operation, new Promise<never>((_resolve, reject) => { timer = setTimeout(() => reject(Error(message)), timeoutMs); })]);
+  } finally { clearTimeout(timer); }
 }
