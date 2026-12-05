@@ -44,11 +44,15 @@ ditto "$PYTHON_PREFIX" "$RESOURCES/python"
 # Headers and build metadata are not needed by the bundled inference runtime.
 rm -rf "$RESOURCES/python/include" "$RESOURCES/python/share" "$RESOURCES/python/lib/pkgconfig"
 uv pip install --python "$RESOURCES/python/bin/python3.12" \
-  --target "$RESOURCES/mlx-packages" -r "$ROOT/mlx-service/requirements.txt" -r "$ROOT/video-service/requirements.txt"
+  --target "$RESOURCES/mlx-packages" -r "$ROOT/mlx-service/requirements.txt" -r "$ROOT/video-service/requirements.txt" -r "$ROOT/rembg-service/requirements.txt"
+"$RESOURCES/python/bin/python3.12" "$ROOT/rembg-service/model.py" "$ROOT/.zapia/rembg-models"
+ditto --norsrc "$ROOT/.zapia/rembg-models" "$RESOURCES/rembg-models"
 rm -rf "$STAGE/python-download"
 # Include the inference service sources; weights stay in Application Support, outside the app.
 ditto --norsrc "$ROOT/mlx-service" "$RESOURCES/mlx-service"
 ditto --norsrc "$ROOT/video-service" "$RESOURCES/video-service"
+ditto --norsrc "$ROOT/rembg-service" "$RESOURCES/rembg-service"
+rm -rf "$RESOURCES/rembg-service/__pycache__" "$RESOURCES/rembg-service/tests/__pycache__"
 rm -rf "$RESOURCES/video-service/__pycache__"
 rm -rf "$RESOURCES/mlx-service/.venv" "$RESOURCES/mlx-service/__pycache__"
 # Ad-hoc signature supports local testing. Public distribution requires Developer ID + notarization.
@@ -66,6 +70,8 @@ ZapIA — macOS 14+ / Apple Silicon
 Arraste ZapIA para Aplicativos e abra o app. Node e bridge já estão incluídos.
 Em Início, leia o aviso e escaneie o QR pelo WhatsApp > Aparelhos conectados.
 Ative Respostas e comandos e escolha as Conversas. Figurinhas não exigem modelo de IA.
+Envie uma foto com remover fundo na legenda ou responda à foto com remover fundo.
+O PNG transparente chega como arquivo. rembg e U2Net incluídos, sem ComfyUI.
 
 Esta versão de teste tem assinatura ad-hoc e não é notarizada pela Apple.
 Em outro Mac, o sistema pode exigir aprovação em Ajustes do Sistema > Privacidade e Segurança.

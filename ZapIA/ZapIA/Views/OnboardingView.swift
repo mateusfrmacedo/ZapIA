@@ -7,6 +7,15 @@ struct OnboardingView: View {
 
     var onChooseChats: () -> Void = {}
 
+    private var resetPairingButton: some View {
+        Button(bridge.isResettingPairing ? "Gerando QR…" : "Desconectar e gerar QR") {
+            Task { await bridge.resetPairingAndGenerateQR() }
+        }
+        .buttonStyle(.bordered).controlSize(.large)
+        .disabled(!store.tosRiskAccepted || bridge.isResettingPairing || (bridge.isBootstrapping && !bridge.isConnected))
+        .help("Desconecta a conta no app, apaga o pareamento local e solicita outro QR. Seus ajustes são preservados.")
+    }
+
     var body: some View {
         ScrollView {
             VStack(spacing: 16) {
@@ -18,7 +27,7 @@ struct OnboardingView: View {
                     } else if let qr = bridge.qrPayload, !qr.isEmpty {
                         QRCodeImage(payload: qr, dimension: 240)
                     } else if bridge.isBootstrapping || bridge.sessionStatus.state == .connecting {
-                        ProgressView("Conectando…").frame(height: 200)
+                        ProgressView(bridge.isConnected ? "Conectando ao WhatsApp…" : "Iniciando ZapIA…").frame(height: 200)
                     } else {
                         Image(systemName: "qrcode")
                             .font(.system(size: 120)).foregroundStyle(.secondary).frame(height: 200)
@@ -44,18 +53,22 @@ struct OnboardingView: View {
                         Button("Reconectar") { Task { await bridge.reconnectSession() } }
                         Button("Desconectar conta", role: .destructive) { Task { await bridge.logoutSession() } }
                     } label: { Label("Conta", systemImage: "ellipsis") }
-                    .menuStyle(.borderlessButton).fixedSize().disabled(!bridge.isConnected)
+                    .menuStyle(.borderlessButton).fixedSize().disabled(!bridge.isConnected || bridge.isResettingPairing)
+                    resetPairingButton
                 } else {
                     Text("WhatsApp → Aparelhos conectados → Conectar")
                         .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                    Button(bridge.qrPayload == nil ? "Conectar WhatsApp" : "Atualizar QR") {
-                        Task {
-                            if bridge.isConnected { await bridge.reconnectSession() }
-                            else { await bridge.restartBridge() }
+                    HStack {
+                        Button("Tentar novamente") {
+                            Task {
+                                if bridge.isConnected { await bridge.reconnectSession() }
+                                else { await bridge.restartBridge() }
+                            }
                         }
+                        .buttonStyle(.borderedProminent).controlSize(.large)
+                        .disabled(!store.tosRiskAccepted || bridge.isBootstrapping || bridge.isResettingPairing)
+                        resetPairingButton
                     }
-                    .buttonStyle(.borderedProminent).controlSize(.large)
-                    .disabled(!store.tosRiskAccepted || bridge.isBootstrapping)
                 }
                 if let error = bridge.sessionStatus.lastError ?? bridge.lastError, !error.isEmpty {
                     Text(error).font(.caption).foregroundStyle(.red).textSelection(.enabled)

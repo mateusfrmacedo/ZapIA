@@ -12,7 +12,6 @@
  *   ZAPIA_ENGINE  — auto | mlx | stub (default auto: MLX if mlx-service up)
  *   ZAPIA_MLX_URL — mlx-service base URL (default http://127.0.0.1:8742)
  *   ZAPIA_MLX_MODEL — preferred catalog model id
- *   ZAPIA_COMFYUI_PORT — enable images using ComfyUI on 127.0.0.1 at this port
  */
 
 import { migrateLegacyData } from "./compatibility.js";
@@ -33,7 +32,7 @@ import { MessagePipeline } from "./pipeline/pipeline.js";
 import { resolveEngineMode } from "./pipeline/mlxEngine.js";
 import { SelectableReplyEngine } from "./pipeline/selectableEngine.js";
 import { defaultModelId } from "./pipeline/models.js";
-import { ComfyImageEngine, type DownloadImage } from "./images/comfyImageEngine.js";
+import { BackgroundRemovalService, backgroundCommand, type DownloadImage } from "./background/service.js";
 import type { ModelStatus, PipelineConfigureParams } from "./protocol/types.js";
 
 import { StickerService, botCommand, type DownloadSticker } from "./stickers/service.js";
@@ -219,14 +218,9 @@ async function sendMessage(chatId: string, text: string): Promise<{ messageId: s
 }
 
 const automation = new AutomationService(path.join(dataDir, "atendimento.json"));
-const comfyPort = process.env.ZAPIA_COMFYUI_PORT;
-const imageEngine = comfyPort ? new ComfyImageEngine(
-  Number(comfyPort), Number(process.env.ZAPIA_IMAGE_RESOLUTION ?? 768),
-) : undefined;
-
 const pipeline = new MessagePipeline(
   {
-    routeReply: (msg, command) => (command === "download" || botCommand(msg.text) || videoRequest(msg.text)) && automation.canReply(msg.chatId) ? undefined : automation.reply(msg, listChats().find(c=>c.id===msg.chatId)?.name ?? ""),
+    routeReply: (msg, command) => (command === "download" || backgroundCommand(msg.text) || botCommand(msg.text) || videoRequest(msg.text)) && automation.canReply(msg.chatId) ? undefined : automation.reply(msg, listChats().find(c=>c.id===msg.chatId)?.name ?? ""),
     onManualMessage: (msg) => automation.manual(msg),
     canFollowUp: (chatId) => getStatus().state === "connected" && automation.canKeepConversation(chatId),
     store: messageStore,
@@ -259,11 +253,11 @@ const pipeline = new MessagePipeline(
         throw new Error("WhatsApp not connected");
       },
     },
-    images: imageEngine && {
-      engine: imageEngine,
-      send: async (chatId, image) => {
-        if (session) return session.sendImage(chatId, image);
-        if (stubWa) return { messageId: `stub-out-${randomUUID()}` };
+    background: {
+      engine: new BackgroundRemovalService(),
+      send: async (chatId, file) => {
+        if (session) return session.sendDocument(chatId, file);
+        if (stubWa) return { messageId: `stub-background-${randomUUID()}` };
         throw new Error("WhatsApp not connected");
       },
     },

@@ -105,14 +105,14 @@ it("caches history but emits only live messages received after startup", async t
   assert.equal(h.session.listChats().length,1);
 });
 
-it("passes image references from captions and quoted photos to the pipeline", async (t) => {
+it("passes background-removal photos and image documents from captions and replies", async (t) => {
   const { session, sockets } = setup(t);
   await session.start();
   const { ev } = sockets[0]!;
   ev.emit("connection.update", { connection: "open" });
   const incoming: WhatsAppSessionEvents["inbound"][] = [];
   session.on("inbound", (...args) => incoming.push(args));
-  const photo = { mimetype: "image/jpeg", fileLength: 11 * 1024 * 1024 };
+  const photo = { mimetype: "image/jpeg", fileLength: 21 * 1024 * 1024 };
   const key = { remoteJid: "test@s.whatsapp.net", fromMe: false };
   const messageTimestamp = Math.floor(Date.now() / 1000);
   ev.emit("messages.upsert", {
@@ -120,30 +120,34 @@ it("passes image references from captions and quoted photos to the pipeline", as
     messages: [
       {
         key: { ...key, id: "caption" }, messageTimestamp,
-        message: { imageMessage: { ...photo, caption: "Troque o fundo" } },
+        message: { imageMessage: { ...photo, caption: "remover fundo" } },
       },
       {
         key: { ...key, id: "reply" }, messageTimestamp,
         message: { extendedTextMessage: {
-          text: "/editar Remova o fundo",
+          text: "remover fundo",
           contextInfo: { stanzaId: "original", quotedMessage: { imageMessage: photo } },
         } },
       },
+      { key: { ...key, id: "document" }, messageTimestamp,
+        message: { documentMessage: { ...photo, caption: "remover fundo", fileName: "foto.jpg" } } },
+      { key: { ...key, id: "quoted-document" }, messageTimestamp,
+        message: { extendedTextMessage: { text: "remover fundo", contextInfo: { stanzaId: "original-doc", quotedMessage: { documentMessage: { ...photo, fileName: "foto.jpg" } } } } } },
       {
         key: { ...key, id: "text" }, messageTimestamp,
-        message: { conversation: "/imagem um gato astronauta" },
+        message: { conversation: "texto sem imagem" },
       },
     ],
   });
   assert.deepEqual(incoming.map(([msg]) => msg.text), [
-    "Troque o fundo", "/editar Remova o fundo", "/imagem um gato astronauta",
+    "remover fundo", "remover fundo", "remover fundo", "remover fundo", "texto sem imagem",
   ]);
-  for (const [, download] of incoming.slice(0, 2)) {
+  for (const [, download] of incoming.slice(0, 4)) {
     assert.ok(download);
     // Oversized media is rejected from metadata before any network download.
     assert.deepEqual(await download(), { bytes: Buffer.alloc(0), mimeType: "image/jpeg" });
   }
-  assert.equal(incoming[2]?.[1], undefined);
+  assert.equal(incoming[4]?.[1], undefined);
 });
 
 it("provides sticker downloads for captions and replies, excluding view-once media", async t => {
@@ -196,4 +200,77 @@ it("sends downloaded videos as documents and edits the progress message", async 
   }
   await h.session.editProgress("test@s.whatsapp.net", "progress-id", "Enviando arquivo…");
   assert.equal(sent.at(-1)!.content.edit.id, "progress-id");
+});
+
+
+it("reconnect invalidates a stuck startup without waiting on the old handshake", async t => {
+  let calls = 0, release!: () => void;
+  const stuck = new Promise<{ version: [number, number, number]; isLatest: boolean }>(resolve => { release = () => resolve({ version: [2, 3000, 1], isLatest: true }); });
+  const h = setup(t, { fetchVersion: async () => ++calls === 1 ? stuck : { version: [2, 3000, 1], isLatest: true } });
+  const starting = h.session.start(); await waitFor(() => calls === 1);
+  await h.session.reconnect(); assert.equal(h.sockets.length, 1);
+  release(); await starting; assert.equal(h.sockets.length, 1);
+});
+
+it("logout is bounded for an unresponsive socket, clears credentials, then permits a fresh QR", async t => {
+  let sockets = 0;
+  const evs: EventEmitter[] = [];
+  const h = setup(t, { logoutTimeoutMs: 15, makeSocket: (() => {
+    sockets++; const ev = new EventEmitter(); evs.push(ev);
+    return { ev, user: { id: "test", name: "Test" }, end: () => {}, logout: () => new Promise(() => {}) };
+  }) as unknown as SessionDependencies["makeSocket"] });
+  await h.session.start(); await h.session.logout();
+  assert.equal(h.session.getStatus().state, "logged_out"); assert.equal(fs.existsSync(path.join(h.dir, "keep-auth")), false);
+  let qr: string | null = null; h.session.on("qr", payload => { qr = payload; });
+  await h.session.reconnect(); evs[1]!.emit("connection.update", { qr: "new-test-qr" });
+  assert.equal(sockets, 2); assert.equal(qr, "new-test-qr"); assert.equal(h.session.getStatus().state, "qr");
+  evs[0]!.emit("connection.update", { qr: "stale-qr" }); assert.equal(qr, "new-test-qr");
+});
+
+it("a stalled connection exits connecting with an actionable error", async t => {
+  const h = setup(t, { startupTimeoutMs: 20 });
+  await h.session.start(); await waitFor(() => h.session.getStatus().state === "error");
+  assert.match(h.session.getStatus().lastError!, /Desconectar e gerar QR/);
+  assert.equal(fs.existsSync(path.join(h.dir, "keep-auth")), true);
+});
+
+it("receiving a QR cancels the startup deadline and preserves the pairing screen", async t => {
+  const h = setup(t, { startupTimeoutMs: 20 }); await h.session.start();
+  h.sockets[0]!.ev.emit("connection.update", { qr: "test-qr" });
+  await delay(40); assert.equal(h.session.getStatus().state, "qr");
+});
+
+it("stops repeated first-time failures instead of looping forever without a QR", async t => {
+  let attempts = 0;
+  const h = setup(t, { fetchVersion: async () => { attempts++; throw Error("offline"); } });
+  await h.session.start(); await waitFor(() => attempts === 4); await delay(40);
+  assert.equal(attempts, 4); assert.equal(h.session.getStatus().state, "error");
+  assert.match(h.session.getStatus().lastError!, /obter o QR/);
+});
+
+
+it("finishes credential writes before clearing pairing and ignores stale credential events", async t => {
+  let writing = false, release!: () => void;
+  const waiting = new Promise<void>(resolve => { release = resolve; });
+  let folder = "";
+  const h = setup(t, { useAuth: (async () => ({ state: { creds: {}, keys: {} }, saveCreds: async () => {
+    writing = true; await waiting; fs.writeFileSync(path.join(folder, "creds.json"), "old credentials");
+  } })) as unknown as SessionDependencies["useAuth"] });
+  folder = h.dir; await h.session.start(); h.sockets[0]!.ev.emit("creds.update", {});
+  await waitFor(() => writing);
+  let finished = false; const logout = h.session.logout().then(() => { finished = true; });
+  try { await delay(10); assert.equal(finished, false); } finally { release(); await logout; }
+  assert.equal(fs.existsSync(path.join(folder, "creds.json")), false);
+  h.sockets[0]!.ev.emit("creds.update", {}); await delay(10);
+  assert.equal(fs.existsSync(path.join(folder, "creds.json")), false);
+});
+
+
+it("invalid pairing stops retries and asks for an explicit reset without silently deleting credentials", async t => {
+  for (const code of [500, 411]) {
+    const h = setup(t); await h.session.start(); close(h.sockets[0]!.ev, code);
+    await delay(25); assert.equal(h.sockets.length, 1);
+    assert.match(h.session.getStatus().lastError!, /pareamento salvo/);
+    assert.equal(fs.existsSync(path.join(h.dir, "keep-auth")), true);
+  }
 });

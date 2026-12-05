@@ -23,6 +23,7 @@ final class BridgeClient: ObservableObject {
     @Published var lastError: String?
     @Published var bridgeProcessRunning = false
     @Published var isBootstrapping = false
+    @Published var isResettingPairing = false
     @Published var authDirectoryPath: String = BridgeClient.defaultAuthDirectory().path
     @Published var dataDirectoryPath: String = BridgeClient.defaultDataDirectory().path
     @Published var bridgeDirectoryPath: String = ""
@@ -177,7 +178,12 @@ final class BridgeClient: ObservableObject {
     func restartBridge(stubWhatsApp: Bool = false) async {
         stopStatusPolling()
         disconnectIPCOnly()
+        let previous = bridgeProcess
         stopBridgeProcess()
+        for _ in 0..<20 {
+            if previous?.isRunning != true { break }
+            try? await Task.sleep(nanoseconds: 150_000_000)
+        }
         didBootstrap = false
         qrPayload = nil
         sessionStatus = .disconnected
@@ -552,7 +558,7 @@ final class BridgeClient: ObservableObject {
     }
 
     func reconnectSession() async {
-        statusDetail = "Gerando novo QR Code…"
+        statusDetail = "Reconectando ao WhatsApp…"
         qrPayload = nil
         do {
             sessionStatus = try await request(method: BridgeRPC.Method.sessionReconnect, params: EmptyParams())
@@ -561,11 +567,35 @@ final class BridgeClient: ObservableObject {
                 statusDetail = "WhatsApp conectado."
                 await refreshChats()
             } else {
-                statusDetail = "Escaneie o QR Code pelo WhatsApp."
+                statusDetail = detailForCurrentSession()
             }
         } catch {
             lastError = error.localizedDescription
             statusDetail = error.localizedDescription
+        }
+    }
+
+    func resetPairingAndGenerateQR() async {
+        guard !isResettingPairing else { return }
+        isResettingPairing = true
+        defer { isResettingPairing = false }
+        lastError = nil
+        statusDetail = "Desconectando a sessão antiga…"
+        qrPayload = nil
+        if !isConnected { await restartBridge() }
+        guard isConnected else {
+            lastError = "Não consegui iniciar a conexão do app. Use Tentar novamente e confira a internet."
+            return
+        }
+        do {
+            sessionStatus = try await request(method: BridgeRPC.Method.sessionLogout, params: EmptyParams(), timeoutSeconds: 8)
+            chats = []
+            statusDetail = "Solicitando novo QR Code…"
+            sessionStatus = try await request(method: BridgeRPC.Method.sessionReconnect, params: EmptyParams(), timeoutSeconds: 12)
+            statusDetail = detailForCurrentSession()
+        } catch {
+            lastError = error.localizedDescription
+            statusDetail = "Não consegui gerar o QR. \(error.localizedDescription)"
         }
     }
 
@@ -574,7 +604,7 @@ final class BridgeClient: ObservableObject {
             sessionStatus = try await request(method: BridgeRPC.Method.sessionLogout, params: EmptyParams())
             qrPayload = nil
             chats = []
-            statusDetail = "Conta desconectada. Use Reconectar para novo QR."
+            statusDetail = "Conta desconectada. Use Desconectar e gerar QR para parear novamente."
         } catch {
             lastError = error.localizedDescription
         }
@@ -679,7 +709,7 @@ final class BridgeClient: ObservableObject {
                 do { try await Task.sleep(nanoseconds: 2_500_000_000) }
                 catch { return }
                 guard let self, self.shouldMaintainConnection else { return }
-                if self.isBootstrapping || self.isConnecting || self.isRecovering { continue }
+                if self.isBootstrapping || self.isConnecting || self.isRecovering || self.isResettingPairing { continue }
                 if !self.isConnected {
                     await self.recoverConnectionIfNeeded()
                     continue
@@ -700,7 +730,7 @@ final class BridgeClient: ObservableObject {
         nextRecoveryAt = Date().addingTimeInterval(min(30, pow(2, Double(min(recoveryAttempts, 5)))))
         statusDetail = "Recuperando conexão com o bridge…"
         await connect(socketPath: socketPath, token: sessionToken)
-        guard !isConnected, shouldMaintainConnection else { return }
+        guard !isConnected, shouldMaintainConnection, !Task.isCancelled else { return }
         // Give a live child time to recover; restart only our own unresponsive process.
         if bridgeProcess?.isRunning == true {
             guard recoveryAttempts >= 3 else { return }
@@ -711,9 +741,9 @@ final class BridgeClient: ObservableObject {
                 if unresponsive?.isRunning != true { break }
                 try? await Task.sleep(nanoseconds: 200_000_000)
             }
-            guard shouldMaintainConnection else { return }
+            guard shouldMaintainConnection, !Task.isCancelled else { return }
         }
-        guard let directory = BridgeLocator.resolve() else { return }
+        guard !Task.isCancelled, let directory = BridgeLocator.resolve() else { return }
         await startBridgeAndConnect(bridgeDirectory: directory, stubWhatsApp: useStubWhatsApp)
     }
 

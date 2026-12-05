@@ -6,9 +6,15 @@
 
 **WhatsApp com IA local, figurinhas, menus programados e atendimento humano em um único app para Mac.**
 
-[**Versão 0.7.0 e downloads**](https://github.com/mateusfrmacedo/ZapIA/releases/tag/v0.7.0) · [Compilação do instalador](https://github.com/mateusfrmacedo/ZapIA/actions/workflows/release-mac.yml) · [Última versão estável](https://github.com/mateusfrmacedo/ZapIA/releases/latest)
+[**Versão 0.8.0 e downloads**](https://github.com/mateusfrmacedo/ZapIA/releases/tag/v0.8.0) · [Compilação do instalador](https://github.com/mateusfrmacedo/ZapIA/actions/workflows/release-mac.yml) · [Última versão estável](https://github.com/mateusfrmacedo/ZapIA/releases/latest)
 
-## Novidades da versão 0.7.0
+## Novidades da versão 0.8.0
+
+- **Novo QR sem ficar preso:** em Início, **Desconectar e gerar QR** fica disponível mesmo enquanto o WhatsApp tenta conectar. **Tentar novamente** preserva a sessão; o novo botão limpa o pareamento e pede outro QR.
+
+- **Remover fundo:** envie uma foto com `remover fundo` na legenda ou responda à foto com essa frase. Receba um PNG transparente como arquivo.
+- **Tudo incluído:** rembg, ONNX Runtime e U2Net no DMG. A remoção é local, sem ComfyUI, sem Qwen e sem downloads de modelo no primeiro pedido.
+- **Criação e edição generativa de imagens removidas**, junto da integração ComfyUI.
 
 - **Escolha o download:** MP4 ou MOV para vídeo; M4A ou MP3 para só áudio.
 - **Resolução:** melhor disponível, 4K, 2K, 1080p, 720p, 480p ou 360p, sem aumentar o original.
@@ -40,14 +46,14 @@ As figurinhas funcionam sem carregar um modelo de IA.
 
 ## Baixar e instalar
 
-Abra a [página da versão 0.7.0](https://github.com/mateusfrmacedo/ZapIA/releases/tag/v0.7.0)
+Abra a [página da versão 0.8.0](https://github.com/mateusfrmacedo/ZapIA/releases/tag/v0.8.0)
 e procure **ZapIA-apple-silicon.dmg** em **Assets**. Abra o DMG e arraste o ZapIA para **Aplicativos**.
 
 > **Código-fonte não é instalador.** Os links **Source code (zip)** e **Source code (tar.gz)**
 > contêm o projeto para desenvolvimento. O DMG só é anexado depois que a compilação e os testes
 > do pacote terminam com sucesso. Se ainda não estiver listado, acompanhe o
 > [GitHub Actions](https://github.com/mateusfrmacedo/ZapIA/actions/workflows/release-mac.yml).
-> A versão 0.4.1 não inclui as novidades da 0.7.0.
+> A versão 0.4.1 não inclui as novidades da 0.8.0.
 
 Requer **macOS 14+ e Apple Silicon (M1 ou superior)**. O instalador inclui Node, Python, MLX,
 FFmpeg, FFprobe e o bridge; não exige Xcode ou Terminal para usar o app.
@@ -56,7 +62,7 @@ liberação em **Ajustes do Sistema → Privacidade e Segurança**.
 
 Apple Intelligence requer macOS 26+ e disponibilidade no Mac. Para Qwen, clique em
 **Preparar Qwen** nos Ajustes e aguarde **Pronto**: na primeira vez, o app baixa os pesos
-do modelo (vários GB, conforme 3B ou 7B). O ComfyUI continua exigindo configuração separada.
+do modelo de conversa (vários GB, conforme 3B ou 7B). A remoção de fundo já inclui rembg e U2Net no instalador.
 Figurinhas não dependem de modelo de IA.
 
 ## Começar a usar
@@ -92,7 +98,7 @@ As decisões visuais estão em [DESIGN.md](DESIGN.md).
 <summary>Capturas da interface anterior</summary>
 
 As imagens abaixo são da versão anterior, em modo demonstração com dados fictícios.
-Não representam as telas simplificadas da 0.7.0.
+Não representam as telas simplificadas da 0.8.0.
 
 ![Atendimento da interface anterior](docs/images/atendimento.jpg)
 ![Respostas e atendentes da interface anterior](docs/images/respostas-e-atendentes.jpg)
@@ -192,8 +198,7 @@ Diagnóstico e atividade ficam em **Ajustes → Avançado**.
 | `figurinha !audio-separado` | Figurinha e áudio do vídeo em mensagens separadas |
 | `comandos` ou `ajuda` | Lista de comandos no WhatsApp |
 | `menu` ou `voltar` | Opções do atendimento programado |
-| `/imagem descrição` | Geração de imagem com ComfyUI configurado |
-| `/editar descrição` | Edição de uma foto respondida, com ComfyUI configurado |
+| `remover fundo` | Foto na legenda ou respondida → PNG transparente como arquivo |
 
 Fotos e vídeos sem o comando não são convertidos. Não há associação automática
 entre uma mídia e um comando enviado depois: use a legenda ou a função **Responder**.
@@ -248,51 +253,21 @@ A implementação usa [yt-dlp](https://github.com/yt-dlp/yt-dlp); a coleção
 Para desenvolvimento, instale `video-service/requirements.txt` em um ambiente Python e configure
 `ZAPIA_VIDEO_PYTHON` e `ZAPIA_VIDEO_PYTHONPATH`. O script de empacotamento inclui tudo no DMG.
 
-## Criar e editar imagens pelo WhatsApp
+## Remover fundo pelo WhatsApp
 
-O bridge pode usar o **Qwen-Image-2.1-Uncensored-Omni-Quantized Q4_K_M**
-por meio do ComfyUI local. A ficha do checkpoint limita seu uso a pesquisa e
-avaliação não comerciais. [Ficha e licença do modelo](https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-Quantized#source-and-license)
+Envie uma foto com a legenda **remover fundo**, ou use **Responder** em uma foto já enviada e escreva **remover fundo**. Também aceita imagens JPEG, PNG ou WebP enviadas como arquivo. O bot avisa que está removendo o fundo e envia **imagem-sem-fundo.png como documento**, preservando o canal de transparência.
 
-1. Instale o [ComfyUI para Apple Silicon](https://github.com/Comfy-Org/ComfyUI#apple-mac-silicon).
-   Use a versão 0.39.0 ou compatível com os nós `TextEncodeQwenImage21` e `QwenImage21Cache`.
-2. Instale em `custom_nodes/` o [ComfyUI-GGUF de leejet](https://github.com/leejet/ComfyUI-GGUF/tree/ff8d48666758866bcc9e93b22e1e07cb636e084f),
-   que reconhece a arquitetura GGUF `qwen_image21`. Instale os requisitos do nó
-   no mesmo ambiente Python do ComfyUI.
-3. Baixe os três arquivos abaixo para a pasta do ComfyUI. Ao todo, os pesos
-   somam cerca de 14,5 GB em disco.
+O instalador inclui [rembg](https://github.com/danielgatis/rembg), ONNX Runtime e o modelo U2Net. A foto é processada localmente no Mac; não é enviada a uma API de imagens. Não precisa de ComfyUI, modelo de conversa carregado, Terminal ou download extra no primeiro uso. A qualidade do recorte depende da foto e da distinção entre objeto e fundo.
 
-   | Arquivo | Pasta no ComfyUI |
-   | --- | --- |
-   | [`qwen-image-2.1-step90000-Q4_K_M.gguf`](https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-Quantized/blob/main/qwen-image-2.1-step90000-Q4_K_M.gguf) | `models/diffusion_models/` |
-   | [`qwen3vl_8b_int8_convrot.safetensors`](https://huggingface.co/Comfy-Org/Qwen-Image-2.1/blob/aacf31a6d48e707f352ecba714cee0680da3479b/text_encoders/qwen3vl_8b_int8_convrot.safetensors) | `models/text_encoders/` |
-   | [`qwen_image_2.1_vae_bf16.safetensors`](https://huggingface.co/Comfy-Org/Qwen-Image-2.1/blob/aacf31a6d48e707f352ecba714cee0680da3479b/vae/qwen_image_2.1_vae_bf16.safetensors) | `models/vae/` |
+- Entrada: imagem estática JPEG, PNG ou WebP, até **20 MB e 40 megapixels**. Fotos de visualização única não são abertas.
+- Saída: PNG RGBA com transparência, mesma resolução após corrigir a orientação da câmera, como arquivo. Transparência que já existia na imagem é preservada.
+- Envie o pedido junto da mídia ou em resposta a ela; uma mensagem solta após a foto não faz a associação automaticamente.
+- Funciona nos três modos de atendimento, respeitando seleção de conversas, grupos, interruptor geral e pausas de atendimento humano. Em grupos configurados como Só quando mencionado, marque o bot no pedido.
+- Um processamento de cada vez; a fila aguarda a entrega do PNG antes de iniciar o seguinte. Arquivos temporários são apagados após envio, falha ou cancelamento. Desligar respostas ou assumir o atendimento cancela trabalhos pendentes.
 
-4. Inicie o ComfyUI em `127.0.0.1`. Feche a instância anterior do ZapIA e inicie
-   a versão do checkout com a porta que o ComfyUI estiver usando:
+A criação e edição generativa de imagens e os comandos `/imagem` e `/editar` foram removidos. Esses comandos agora explicam como usar a remoção de fundo.
 
-   ```bash
-   ZAPIA_COMFYUI_PORT=8188 ./scripts/run-mac.sh
-   ```
-
-5. No ZapIA, habilite o auto-reply global e selecione a conversa em **Conversas**.
-   No modo **Inteligência artificial**, peça a imagem a partir do outro número
-   dessa conversa. No modo **Menu + IA**, o recurso funciona quando a mensagem é
-   encaminhada à IA.
-
-   - **Criar** · “Crie uma imagem de um gato astronauta” ou `/imagem um gato astronauta`.
-   - **Editar** · Envie uma foto com “Troque o fundo por uma praia” na legenda ou
-     responda à foto com `/editar troque o fundo por uma praia`.
-
-O ComfyUI processa os pedidos na fila local. O ZapIA envia o PNG na conversa em que
-recebeu o pedido. Aguarde a resposta antes de mandar outra mensagem no mesmo chat,
-pois o auto-reply dá prioridade à mensagem mais recente. Erros aparecem na
-atividade do pipeline. O ComfyUI guarda fotos enviadas para edição em
-`input/zapia/` e grava os resultados no diretório temporário dele.
-
-A resolução inicial é 768 × 768 para criação. A edição preserva a proporção
-da referência. Para um primeiro teste com menos memória, adicione
-`ZAPIA_IMAGE_RESOLUTION=512` ao comando de inicialização.
+Para desenvolvimento, instale `rembg-service/requirements.txt`, execute `python rembg-service/model.py PASTA_DE_MODELOS` e configure `ZAPIA_REMBG_PYTHON`, `ZAPIA_REMBG_PYTHONPATH` e `ZAPIA_REMBG_MODELS`. Isso não é necessário no app empacotado. Licenças e créditos: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## App instalável (Apple Silicon)
 
@@ -487,7 +462,7 @@ node --import tsx ../scripts/smoke-persona.mts
 |---|---|
 | SwiftUI macOS (Início, Conversas, Atendimento e Ajustes) | Implementado; interface compilada no Mac |
 | FigurinhaZap integrado (WebP estático/animado, som nativo, aviso e ajuda) | Conversões reais e testes do bridge aprovados |
-| DMG 0.7.0 | Disponibilidade em Assets após compilação e teste do pacote no GitHub Actions |
+| DMG 0.8.0 | Disponibilidade em Assets após compilação e teste do pacote no GitHub Actions |
 | Node bridge + Baileys + JSON-RPC (Unix socket) | ✅ |
 | Pipeline (filtro, debounce, cooldown, contexto SQLite, send) | ✅ |
 | `mlx-service` (Python + mlx-lm) + `ManagedReplyEngine` | Runtime incluído; erro visível sem demonstrações automáticas |
@@ -505,6 +480,7 @@ mlx-service/           # Helper HTTP local (mlx-lm) — Apple Silicon
 protocol/              # JSON-RPC docs + types (TS; espelhado em Swift)
 scripts/run-mac.sh     # Instalar dependências, compilar e abrir no Mac
 video-service/         # Download com yt-dlp e progresso em JSON
+rembg-service/         # Remoção local de fundo com modelo U2Net incluído
 scripts/package-mac.sh # Gerar DMG e ZIP do app
 .github/workflows/     # Compilação, teste e publicação da versão
 DESIGN.md              # Diretrizes da interface
@@ -633,3 +609,11 @@ Exemplo: `baixar LINK` → `mp4` → `720p` → `arquivo`. Para só música: `ba
 Como arquivo, permanece o teto de **2 GB**, sem limite de minutos. Para envio normal, mídias acima de 100 MB (vídeo) ou 16 MB (áudio) passam para documento com aviso, sem redução automática para caber. As restrições do WhatsApp e do site continuam valendo.
 
 Durante as escolhas, envie **cancelar** para abandonar ou outro link para começar um novo pedido. As escolhas expiram após 15 minutos sem interação e ficam separadas por pessoa e chat. Em grupos no modo Só quando mencionado, marque o bot também em cada escolha. Os controles de Conversas e as pausas de atendimento continuam valendo.
+
+### QR não aparece ou fica em Conectando
+
+Em **Início**, clique em **Desconectar e gerar QR**. Essa ação remove apenas o pareamento local do WhatsApp e solicita outro QR, preservando seus ajustes do ZapIA. Depois, no telefone, abra **WhatsApp → Aparelhos conectados → Conectar um aparelho** e escaneie o código.
+
+**Tentar novamente** reconecta preservando a sessão existente. Se estiver abrindo o app pela primeira vez, aguarde a inicialização do bridge para habilitar os controles. Uma tentativa sem resposta agora exibe erro após o prazo; falhas repetidas sem QR e pareamentos inválidos mostram orientação em vez de continuar indefinidamente. Logout e reconexão não ficam esperando para sempre uma conexão antiga travada.
+
+Se aparecer aviso de outra instância, feche as outras cópias do ZapIA/FigurinhaZap antes de tentar. O QR depende de uma conexão com o WhatsApp; erros de rede e códigos de recusa são exibidos na tela.

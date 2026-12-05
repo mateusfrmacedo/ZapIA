@@ -145,6 +145,8 @@ it("explains capabilities without invoking AI for natural help questions", async
   const result = await service.reply("o que você faz?", () => true);
   assert.ok("text" in result);
   assert.match(result.text, /^\*agora eu posso:\*/);
-  for (const topic of ["figurinha", "baixar LINK", "Conversar com IA", "perguntas", "/imagem", "/editar", "menu", "comandos", "2 GB"]) assert.ok(result.text.includes(topic), topic);
+  for (const topic of ["figurinha", "baixar LINK", "Conversar com IA", "perguntas", "remover fundo", "PNG transparente", "menu", "comandos", "2 GB"]) assert.ok(result.text.includes(topic), topic);
   assert.ok(!result.text.includes("250 MB"));
+  assert.ok(!result.text.includes("/imagem"));
+  assert.ok(!result.text.includes("/editar"));
 });
