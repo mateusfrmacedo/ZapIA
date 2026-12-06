@@ -11,7 +11,8 @@ import makeWASocket, {
   downloadContentFromMessage,
   generateWAMessage,
   prepareWAMessageMedia,
-  fetchLatestBaileysVersion,
+  fetchLatestWaWebVersion,
+  Browsers,
   makeCacheableSignalKeyStore,
   normalizeMessageContent,
   jidNormalizedUser,
@@ -22,6 +23,7 @@ import makeWASocket, {
   type AnyMessageContent,
 } from "@whiskeysockets/baileys";
 import pino from "pino";
+import { resolveWhatsAppVersion, rememberAcceptedVersion, forgetAcceptedVersion, validVersion } from "./version.js";
 import { EventEmitter } from "node:events";
 import fs from "node:fs";
 import path from "node:path";
@@ -45,7 +47,7 @@ export type WhatsAppSessionEvents = {
 export type SessionDependencies = {
   makeSocket: typeof makeWASocket;
   useAuth: typeof useMultiFileAuthState;
-  fetchVersion: typeof fetchLatestBaileysVersion;
+  fetchVersion: typeof fetchLatestWaWebVersion;
   retryBaseMs: number;
   retryMaxMs: number;
   random: () => number;
@@ -77,6 +79,8 @@ export class WhatsAppSession extends EventEmitter {
   private reconnectAttempts = 0;
   private deps: SessionDependencies;
   private hasShownQR = false;
+  private rejectedVersions = new Set<string>();
+  private versionRefreshAttempts = 0;
   private startupTimer: ReturnType<typeof setTimeout> | null = null;
   private credentialWrites = new Set<Promise<void>>();
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
@@ -85,7 +89,7 @@ export class WhatsAppSession extends EventEmitter {
     super();
     this.authDir = authDir;
     this.deps = { makeSocket: makeWASocket, useAuth: useMultiFileAuthState,
-      fetchVersion: fetchLatestBaileysVersion, retryBaseMs: 2_000,
+      fetchVersion: (options) => resolveWhatsAppVersion(authDir, options, this.rejectedVersions), retryBaseMs: 2_000,
       retryMaxMs: 30_000, random: Math.random, startupTimeoutMs: 45_000, logoutTimeoutMs: 2_000, ...deps };
   }
 
@@ -219,6 +223,7 @@ export class WhatsAppSession extends EventEmitter {
     this.startTask = null;
     this.emit("qr", null);
     this.reconnectAttempts = 0;
+    this.versionRefreshAttempts = 0;
     this.intentionalStop = false;
     await this.start();
     return this.getStatus();
@@ -240,6 +245,8 @@ export class WhatsAppSession extends EventEmitter {
     this.startTask = null;
     this.readyAt = 0;
     this.hasShownQR = false;
+    this.rejectedVersions.clear();
+    this.versionRefreshAttempts = 0;
     this.reconnectAttempts = 0;
     this.emit("qr", null);
     try {
@@ -276,10 +283,12 @@ export class WhatsAppSession extends EventEmitter {
     const { state, saveCreds } = await this.deps.useAuth(this.authDir);
     if (this.intentionalStop || epoch !== this.epoch) return;
     const { version } = await this.deps.fetchVersion({ timeout: 5_000 });
+    if (!validVersion(version)) throw Error("A consulta retornou uma versão inválida do WhatsApp Web. Tente novamente.");
     if (this.intentionalStop || epoch !== this.epoch) return;
 
     const sock = this.deps.makeSocket({
       version,
+      browser: Browsers.macOS("Desktop"),
       auth: {
         creds: state.creds,
         keys: makeCacheableSignalKeyStore(state.keys, log),
@@ -307,6 +316,11 @@ export class WhatsAppSession extends EventEmitter {
       if (!isCurrent()) return;
       const { connection, lastDisconnect, qr } = update;
 
+      if (qr || connection === "open") {
+        this.versionRefreshAttempts = 0;
+        this.rejectedVersions.delete(version.join("."));
+        try { rememberAcceptedVersion(this.authDir, version); } catch (error) { log.warn({ err: error }, "could not cache accepted WA version"); }
+      }
       if (qr) {
         this.clearStartupTimer();
         this.hasShownQR = true;
@@ -335,6 +349,17 @@ export class WhatsAppSession extends EventEmitter {
 
         this.sock = null;
         this.emit("qr", null);
+        if (statusCode === 405) {
+          this.rejectedVersions.add(version.join("."));
+          forgetAcceptedVersion(this.authDir);
+          if (this.versionRefreshAttempts++ === 0) {
+            this.setStatus({ state: "disconnected", me: null, lastError: "O WhatsApp recusou a versão de conexão (405). Consultando a versão atual para tentar novamente…" });
+            this.scheduleReconnect();
+          } else {
+            this.setStatus({ state: "error", me: null, lastError: "O WhatsApp recusou a conexão mesmo após atualizar a versão (405). Verifique se está usando o ZapIA mais recente e tente novamente. Não é necessário apagar a sessão por esse erro." });
+          }
+          return;
+        }
         if (statusCode === DisconnectReason.connectionReplaced) {
           this.setStatus({ state: "error", me: null,
             lastError: "WhatsApp aberto por outra instância do ZapIA. Feche a outra cópia e use Reconectar." });

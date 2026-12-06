@@ -6,9 +6,12 @@
 
 **WhatsApp com IA local, figurinhas, menus programados e atendimento humano em um único app para Mac.**
 
-[**Versão 0.8.0 e downloads**](https://github.com/mateusfrmacedo/ZapIA/releases/tag/v0.8.0) · [Compilação do instalador](https://github.com/mateusfrmacedo/ZapIA/actions/workflows/release-mac.yml) · [Última versão estável](https://github.com/mateusfrmacedo/ZapIA/releases/latest)
+[**Versão 0.8.1 e downloads**](https://github.com/mateusfrmacedo/ZapIA/releases/tag/v0.8.1) · [Compilação do instalador](https://github.com/mateusfrmacedo/ZapIA/actions/workflows/release-mac.yml) · [Última versão estável](https://github.com/mateusfrmacedo/ZapIA/releases/latest)
 
-## Novidades da versão 0.8.0
+## Novidades da versão 0.8.1
+
+- **Correção do erro 405:** a versão de conexão é consultada diretamente no WhatsApp Web. O app não usa silenciosamente a versão antiga da biblioteca quando essa consulta falha.
+- **QR real verificado:** o instalador passa por uma tentativa anônima de geração de QR, sem escanear, vincular conta ou imprimir o conteúdo do código.
 
 - **Novo QR sem ficar preso:** em Início, **Desconectar e gerar QR** fica disponível mesmo enquanto o WhatsApp tenta conectar. **Tentar novamente** preserva a sessão; o novo botão limpa o pareamento e pede outro QR.
 
@@ -46,14 +49,14 @@ As figurinhas funcionam sem carregar um modelo de IA.
 
 ## Baixar e instalar
 
-Abra a [página da versão 0.8.0](https://github.com/mateusfrmacedo/ZapIA/releases/tag/v0.8.0)
+Abra a [página da versão 0.8.1](https://github.com/mateusfrmacedo/ZapIA/releases/tag/v0.8.1)
 e procure **ZapIA-apple-silicon.dmg** em **Assets**. Abra o DMG e arraste o ZapIA para **Aplicativos**.
 
 > **Código-fonte não é instalador.** Os links **Source code (zip)** e **Source code (tar.gz)**
 > contêm o projeto para desenvolvimento. O DMG só é anexado depois que a compilação e os testes
 > do pacote terminam com sucesso. Se ainda não estiver listado, acompanhe o
 > [GitHub Actions](https://github.com/mateusfrmacedo/ZapIA/actions/workflows/release-mac.yml).
-> A versão 0.4.1 não inclui as novidades da 0.8.0.
+> A versão 0.4.1 não inclui as novidades da 0.8.1.
 
 Requer **macOS 14+ e Apple Silicon (M1 ou superior)**. O instalador inclui Node, Python, MLX,
 FFmpeg, FFprobe e o bridge; não exige Xcode ou Terminal para usar o app.
@@ -98,7 +101,7 @@ As decisões visuais estão em [DESIGN.md](DESIGN.md).
 <summary>Capturas da interface anterior</summary>
 
 As imagens abaixo são da versão anterior, em modo demonstração com dados fictícios.
-Não representam as telas simplificadas da 0.8.0.
+Não representam as telas simplificadas da 0.8.1.
 
 ![Atendimento da interface anterior](docs/images/atendimento.jpg)
 ![Respostas e atendentes da interface anterior](docs/images/respostas-e-atendentes.jpg)
@@ -462,7 +465,7 @@ node --import tsx ../scripts/smoke-persona.mts
 |---|---|
 | SwiftUI macOS (Início, Conversas, Atendimento e Ajustes) | Implementado; interface compilada no Mac |
 | FigurinhaZap integrado (WebP estático/animado, som nativo, aviso e ajuda) | Conversões reais e testes do bridge aprovados |
-| DMG 0.8.0 | Disponibilidade em Assets após compilação e teste do pacote no GitHub Actions |
+| DMG 0.8.1 | Disponibilidade em Assets após compilação e teste do pacote no GitHub Actions |
 | Node bridge + Baileys + JSON-RPC (Unix socket) | ✅ |
 | Pipeline (filtro, debounce, cooldown, contexto SQLite, send) | ✅ |
 | `mlx-service` (Python + mlx-lm) + `ManagedReplyEngine` | Runtime incluído; erro visível sem demonstrações automáticas |
@@ -617,3 +620,13 @@ Em **Início**, clique em **Desconectar e gerar QR**. Essa ação remove apenas 
 **Tentar novamente** reconecta preservando a sessão existente. Se estiver abrindo o app pela primeira vez, aguarde a inicialização do bridge para habilitar os controles. Uma tentativa sem resposta agora exibe erro após o prazo; falhas repetidas sem QR e pareamentos inválidos mostram orientação em vez de continuar indefinidamente. Logout e reconexão não ficam esperando para sempre uma conexão antiga travada.
 
 Se aparecer aviso de outra instância, feche as outras cópias do ZapIA/FigurinhaZap antes de tentar. O QR depende de uma conexão com o WhatsApp; erros de rede e códigos de recusa são exibidos na tela.
+
+### Connection Failure (código 405)
+
+Esse erro pode ocorrer quando o cliente anuncia uma versão de WhatsApp Web que o servidor já não aceita. A versão 0.8.1 consulta `https://web.whatsapp.com/sw.js` pelo helper `fetchLatestWaWebVersion`, em vez do antigo caminho no GitHub que retornava 404 e ativava uma versão desatualizada da biblioteca.
+
+O cache guarda somente versões que chegaram a um QR ou conexão aberta, por até 24 horas, e só é usado se a consulta atual estiver indisponível. Se o WhatsApp rejeitar uma versão com 405, o app descarta o cache e tenta uma nova consulta uma vez, preservando o pareamento. Uma segunda recusa mostra erro específico; não entra em ciclo nem apaga suas credenciais por causa do 405.
+
+Feche completamente a versão anterior com **⌘Q**, substitua o aplicativo e abra a versão nova. Use **Tentar novamente**; para iniciar outro pareamento, use **Desconectar e gerar QR**.
+
+Para validar a geração real em desenvolvimento, rode `npm run smoke:whatsapp-qr` em `bridge/` após compilar. O script usa credenciais temporárias, encerra ao receber um QR e nunca imprime nem escaneia o código. `--proxy-from-env` permite que o diagnóstico use o proxy do ambiente de testes, quando necessário. O CI também faz essa verificação com o Node e o bridge extraídos do ZIP do instalador.

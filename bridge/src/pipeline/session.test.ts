@@ -274,3 +274,24 @@ it("invalid pairing stops retries and asks for an explicit reset without silentl
     assert.equal(fs.existsSync(path.join(h.dir, "keep-auth")), true);
   }
 });
+
+it("405 refreshes the advertised version once without deleting credentials or looping forever", async t => {
+  let versions = 0;
+  const h = setup(t, { fetchVersion: async () => ({ version: [2, 3000, ++versions === 1 ? 1043857760 : 1057574009], isLatest: true }) });
+  await h.session.start(); close(h.sockets[0]!.ev, 405);
+  await waitFor(() => h.sockets.length === 2);
+  assert.equal(versions, 2); assert.equal(fs.existsSync(path.join(h.dir, "keep-auth")), true);
+  close(h.sockets[1]!.ev, 405); await delay(40);
+  assert.equal(h.sockets.length, 2); assert.equal(h.session.getStatus().state, "error");
+  assert.match(h.session.getStatus().lastError!, /405/);
+});
+
+it("caches a version only after an actual QR/open event and advertises the macOS client", async t => {
+  let config: any;
+  const ev = new EventEmitter();
+  const h = setup(t, { makeSocket: (options => { config = options; return { ev, end: () => {}, user: { id: "test" } }; }) as unknown as SessionDependencies["makeSocket"] });
+  await h.session.start(); assert.equal(fs.existsSync(path.join(h.dir, "wa-web-version.json")), false);
+  assert.equal(config.browser[0], "Mac OS"); assert.equal(config.browser[1], "Desktop");
+  ev.emit("connection.update", { qr: "test-qr" });
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(h.dir, "wa-web-version.json"), "utf8")).version, [2, 3000, 1]);
+});

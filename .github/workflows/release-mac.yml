@@ -49,6 +49,8 @@ jobs:
         run: ./scripts/smoke-download-package.sh
       - name: Testar remoção de fundo real e offline
         run: ./scripts/smoke-rembg-package.sh
+      - name: Verificar QR real com sessão anônima
+        run: ./scripts/smoke-whatsapp-qr-package.sh
       - name: Guardar instaladores
         uses: actions/upload-artifact@v4
         with:

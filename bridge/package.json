@@ -1,6 +1,6 @@
 {
   "name": "zapia-bridge",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "private": true,
   "description": "ZapIA WhatsApp sidecar — Baileys + pipeline + MLX ReplyEngine over Unix socket",
   "type": "module",
@@ -13,14 +13,15 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "check": "npm run build && npm test && npm run smoke:pipeline",
     "test": "tsx --test src/pipeline/*.test.ts src/automation/*.test.ts",
-    "smoke:pipeline": "tsx scripts/smoke-pipeline.ts"
+    "smoke:pipeline": "tsx scripts/smoke-pipeline.ts",
+    "smoke:whatsapp-qr": "node scripts/smoke-whatsapp-qr.mjs"
   },
   "engines": {
     "node": ">=22.13.0"
   },
   "dependencies": {
     "@ffprobe-installer/ffprobe": "^2.1.2",
-    "@whiskeysockets/baileys": "^6.7.18",
+    "@whiskeysockets/baileys": "6.7.24",
     "ffmpeg-static": "^5.3.0",
     "pino": "^9.6.0",
     "protobufjs": "^7.6.6",
