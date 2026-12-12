@@ -1,0 +1,53 @@
+{
+  "name": "figurinhazap",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Bot WhatsApp: fotos e vídeos em figurinhas, com áudio experimental",
+  "engines": {
+    "node": ">=22.9.0"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env src/index.js",
+    "test": "node --test test/*.test.js",
+    "check": "node --check src/index.js && node --check src/bot.js && node --check src/media.js && node --check desktop/main.cjs && node --check desktop/preload.cjs && node --check desktop/renderer.js",
+    "desktop": "electron .",
+    "build:mac": "electron-builder --config electron-builder.cjs --mac --arm64 --publish never",
+    "benchmark": "node scripts/bench.mjs",
+    "test:desktop": "node scripts/check-windows.cjs",
+    "build:win": "electron-builder --config electron-builder.cjs --win nsis --x64 --publish never",
+    "icons": "node scripts/icons.mjs"
+  },
+  "dependencies": {
+    "@ffprobe-installer/ffprobe": "^2.1.2",
+    "@whiskeysockets/baileys": "7.0.0",
+    "ffmpeg-static": "^5.3.0",
+    "pino": "^10.1.0",
+    "protobufjs": "^7.5.4",
+    "qrcode": "^1.5.4",
+    "qrcode-terminal": "^0.12.0"
+  },
+  "allowScripts": {
+    "ffmpeg-static@5.3.0": true,
+    "electron@45.6.0": true,
+    "@ffprobe-installer/darwin-arm64@5.0.1": true
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "electron": "^45.6.0",
+    "electron-builder": "^26.18.0",
+    "png-to-ico": "^3.0.1",
+    "sharp": "^0.35.6"
+  },
+  "main": "desktop/main.cjs",
+  "author": "Mateus Freitas",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/mateusfrmacedo/ZapIA.git"
+  },
+  "overrides": {
+    "minimatch@>=7.0.0": "^11.0.10",
+    "tar": "^8.0.5"
+  }
+}

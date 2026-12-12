@@ -1,0 +1,87 @@
+name: FigurinhaZap Windows
+on:
+  push:
+    branches: [release/figurinhazap-windows]
+    paths: ['windows/figurinhazap/**', '.github/workflows/figurinhazap-windows.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: figurinhazap-windows-release
+  cancel-in-progress: false
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 35
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: windows/figurinhazap
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: windows/figurinhazap/package-lock.json
+      - run: npm ci
+      - name: Obter yt-dlp oficial e verificar checksum
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          New-Item -ItemType Directory -Force vendor | Out-Null
+          gh release download 2026.12.06 --repo yt-dlp/yt-dlp --pattern yt-dlp.exe --pattern SHA2-256SUMS --dir vendor
+          if ($LASTEXITCODE -ne 0) { throw 'Falha ao baixar yt-dlp' }
+          $expected = ((Get-Content vendor/SHA2-256SUMS | Where-Object { $_ -match '\s+\*?yt-dlp\.exe$' }) -split '\s+')[0]
+          if (!$expected -or (Get-FileHash vendor/yt-dlp.exe -Algorithm SHA256).Hash.ToLower() -ne $expected.ToLower()) { throw 'Checksum yt-dlp inválido' }
+          Invoke-WebRequest 'https://raw.githubusercontent.com/yt-dlp/yt-dlp/2026.12.06/THIRD_PARTY_LICENSES.txt' -OutFile vendor/THIRD_PARTY_LICENSES.txt
+          ./vendor/yt-dlp.exe --version | Set-Content vendor/VERSION.txt
+      - run: npm run icons
+      - run: npm run check
+      - run: npm test
+      - name: Compilar instalador x64
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npm run build:win
+      - name: Testar componentes empacotados
+        run: |
+          $bin = Join-Path $PWD 'dist/win-unpacked/resources/bin'
+          $env:FFMPEG_PATH = Join-Path $bin 'ffmpeg.exe'
+          $env:FFPROBE_PATH = Join-Path $bin 'ffprobe.exe'
+          $env:YTDLP_PATH = Join-Path $bin 'yt-dlp.exe'
+          npm test
+          if ($LASTEXITCODE -ne 0) { throw 'Falha nos testes empacotados' }
+          & $env:YTDLP_PATH --version
+          if ($LASTEXITCODE -ne 0) { throw 'yt-dlp não executou' }
+      - name: Testar interface do executável
+        run: node scripts/check-windows.cjs dist/win-unpacked/FigurinhaZap.exe
+      - name: Instalar e testar aplicativo instalado
+        run: |
+          $target = Join-Path $env:RUNNER_TEMP 'FigurinhaZap-Installed'
+          $setup = Start-Process -FilePath 'dist/FigurinhaZap-Setup-1.0.0.exe' -ArgumentList @('/S', "/D=$target") -PassThru -Wait
+          if ($setup.ExitCode -ne 0) { throw 'Instalador falhou' }
+          $exe = Join-Path $target 'FigurinhaZap.exe'
+          if (!(Test-Path $exe)) { throw 'Aplicativo não instalado' }
+          node scripts/check-windows.cjs $exe
+          if ($LASTEXITCODE -ne 0) { throw 'Aplicativo instalado falhou' }
+      - name: Guardar resultados
+        uses: actions/upload-artifact@v4
+        with:
+          name: FigurinhaZap-Windows-x64
+          path: |
+            windows/figurinhazap/dist/FigurinhaZap-Setup-1.0.0.exe
+            windows/figurinhazap/dist/windows-ui.png
+          if-no-files-found: error
+      - name: Publicar release v1.0.0 após testes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $file = 'dist/FigurinhaZap-Setup-1.0.0.exe'
+          $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLower()
+          "$hash  FigurinhaZap-Setup-1.0.0.exe" | Set-Content dist/SHA256SUMS.txt
+          gh release view v1.0.0 *> $null
+          if ($LASTEXITCODE -eq 0) { throw 'v1.0.0 já existe; não sobrescrever release existente' }
+          gh release create v1.0.0 $file dist/SHA256SUMS.txt --target '${{ github.sha }}' --title 'FigurinhaZap 1.0.0 — Windows x64' --notes-file README.md --latest=false
+          if ($LASTEXITCODE -ne 0) { throw 'Falha ao publicar release' }

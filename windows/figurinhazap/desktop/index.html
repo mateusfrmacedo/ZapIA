@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'">
+<title>FigurinhaZap</title><link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<main>
+<div class="visual">
+<svg id="placeholder" viewBox="0 0 120 120" aria-hidden="true"><g fill="none" stroke="#dce5dc" stroke-width="7"><rect x="16" y="16" width="29" height="29" rx="3"/><rect x="75" y="16" width="29" height="29" rx="3"/><rect x="16" y="75" width="29" height="29" rx="3"/></g><path fill="#dce5dc" d="M73 73h12v12H73zm20 0h12v30H93zm-20 20h12v12H73z"/></svg>
+<img id="qr" alt="QR Code para conectar o WhatsApp" hidden>
+</div>
+<p id="status" role="status" data-state="stopped">Offline</p>
+<button id="new-qr" >Novo QR Code</button>
+</main><script src="renderer.js"></script>
+</body></html>
