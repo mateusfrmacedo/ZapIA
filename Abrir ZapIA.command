@@ -4,6 +4,13 @@ set -euo pipefail
 cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")"
 # Terminal launched by Finder may not inherit the interactive shell's PATH.
 export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+# Homebrew’s regular ffmpeg can omit libwebp. Prefer ffmpeg-full when present.
+for prefix in /opt/homebrew /usr/local; do
+  if [ -x "$prefix/opt/ffmpeg-full/bin/ffmpeg" ]; then
+    export PATH="$prefix/opt/ffmpeg-full/bin:$PATH"
+    break
+  fi
+done
 umask 077
 
 die() { printf '\nZapIA: %s\n' "$*" >&2; exit 1; }
@@ -52,6 +59,6 @@ fi
 
 npm --prefix bridge run build
 node --env-file=.env bridge/dist/cli.js doctor \
-  || die "Confira os itens acima. No Mac, o FFmpeg e o FFprobe vêm juntos no pacote ffmpeg."
+  || die "Confira os itens acima. No Mac com Homebrew, rode: brew install ffmpeg-full"
 [ "$mode" = "doctor" ] && exit 0
 exec node --env-file=.env bridge/dist/cli.js start

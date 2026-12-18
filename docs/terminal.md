@@ -4,7 +4,7 @@ Versão sem interface gráfica para **Windows, macOS e Linux**. Reutiliza o What
 
 ## Atalho de dois cliques no Mac
 
-Depois de clonar a branch `terminal`, abra **Abrir ZapIA.command** pelo Finder. O Terminal abre, prepara as dependências locais se necessário e inicia o bot. O atalho precisa ficar na raiz da pasta clonada. Antes de abrir, tenha Node.js 24 LTS, Python 3.12, Git e FFmpeg/FFprobe instalados. O atalho não instala ferramentas globais nem pede senha de administrador.
+Depois de clonar a branch `terminal`, abra **Abrir ZapIA.command** pelo Finder. O Terminal abre, prepara as dependências locais se necessário e inicia o bot. O atalho precisa ficar na raiz da pasta clonada. Antes de abrir, tenha Node.js 24 LTS, Python 3.12, Git e FFmpeg/FFprobe instalados. No Homebrew, instale com `brew install ffmpeg-full`: o pacote `ffmpeg` normal pode não ter o encoder WebP necessário. O atalho encontra o pacote completo sozinho e não instala ferramentas globais nem pede senha de administrador.
 
 Na primeira execução, o atalho cria um arquivo local `.env` se ainda não existir. Para usar IA, preencha `OPENROUTER_API_KEY` nesse arquivo e abra o atalho de novo: **DeepSeek já é o padrão**. Você pode criar um alias no Finder para acessar o atalho de outra pasta sem mover o arquivo original. Fechar o Terminal encerra o bot; no próximo uso ele reaproveita a sessão salva.
 
@@ -31,6 +31,8 @@ Copy-Item .env.example .env
 ```
 
 **macOS / Linux**
+
+Se estiver no macOS com Homebrew, rode `brew install ffmpeg-full` e `export PATH="$(brew --prefix ffmpeg-full)/bin:$PATH"` antes do modo manual. No Linux, use o pacote FFmpeg da distribuição com `libwebp`.
 
 ```sh
 python3 -m venv .venv
