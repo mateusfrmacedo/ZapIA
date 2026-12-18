@@ -57,12 +57,12 @@ async function runWorker(url: string, folder: string, options: VideoOptions, cur
     const child = spawn(options.python, ["-u", path.join(options.sourceDir, "worker.py"), "--url", url, "--folder", folder,
       "--ffmpeg", options.ffmpeg, "--ffprobe", options.ffprobe, "--node", options.node,
       ...(request?.format ? ["--format", request.format, "--resolution", String(request.resolution ?? "best"), "--delivery", request.delivery ?? "document"] : [])], {
-      detached: true, stdio: ["ignore", "pipe", "pipe"],
+      detached: process.platform !== "win32", stdio: ["ignore", "pipe", "pipe"],
       env: { ...process.env, PYTHONPATH: options.pythonPath, PYTHONNOUSERSITE: "1", PYTHONDONTWRITEBYTECODE: "1", PYTHONUNBUFFERED: "1" },
     });
     let buffer = "", diagnostics = "", result: WorkerResult | undefined;
     let failure: Error | undefined;
-    const kill = () => { try { if (child.pid) process.kill(-child.pid, "SIGKILL"); } catch { child.kill("SIGKILL"); } };
+    const kill = () => { try { if (child.pid && process.platform !== "win32") process.kill(-child.pid, "SIGKILL"); else child.kill("SIGKILL"); } catch { child.kill("SIGKILL"); } };
     // No default wall-clock deadline: long videos and slow connections can finish.
     const timeout = options.timeoutMs == null ? undefined : setTimeout(() => {
       failure = new Error("O download excedeu o tempo configurado."); kill();

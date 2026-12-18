@@ -6,13 +6,13 @@
   "type": "module",
   "main": "dist/index.js",
   "scripts": {
-    "build": "rm -rf dist && tsc -p tsconfig.json",
+    "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.json",
     "dev": "tsx watch src/index.ts",
     "serve": "tsx src/index.ts",
     "start": "node dist/index.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "check": "npm run build && npm test && npm run smoke:pipeline",
-    "test": "tsx --test src/pipeline/*.test.ts src/automation/*.test.ts",
+    "test": "tsx --test src/pipeline/*.test.ts src/automation/*.test.ts src/cliConfig.test.ts",
     "smoke:pipeline": "tsx scripts/smoke-pipeline.ts",
     "smoke:whatsapp-qr": "node scripts/smoke-whatsapp-qr.mjs"
   },

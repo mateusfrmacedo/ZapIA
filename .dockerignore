@@ -1,0 +1,14 @@
+.git
+**/.DS_Store
+**/.env
+**/.env.*
+**/*.key
+**/*.pem
+**/.zapia
+**/baileys-auth
+**/node_modules
+**/dist
+**/.venv
+**/__pycache__
+**/*.log
+dist-mac

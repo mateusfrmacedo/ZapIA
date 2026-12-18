@@ -1,4 +1,6 @@
 <p align="center">
+
+**Novo nesta branch:** [ZapIA Terminal para Windows, macOS e Linux](docs/terminal.md). O instalador do app macOS permanece separado.
   <img src="docs/images/icon.png" width="112" alt="Ícone do ZapIA — gato piloto">
 </p>
 

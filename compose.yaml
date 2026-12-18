@@ -1,0 +1,14 @@
+services:
+  zapia:
+    build: .
+    init: true
+    restart: unless-stopped
+    environment:
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      ZAPIA_ALLOWED_CHATS: ${ZAPIA_ALLOWED_CHATS:-}
+      OPENROUTER_MODEL: ${OPENROUTER_MODEL:-}
+    volumes:
+      - zapia-data:/data
+
+volumes:
+  zapia-data:

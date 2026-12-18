@@ -9,6 +9,7 @@ import math
 import os
 from pathlib import Path
 import re
+import shutil
 import socket
 import sys
 import subprocess
@@ -179,7 +180,15 @@ def download_video(url: str, folder: Path, ffmpeg: str, ffprobe: str, node: str,
     tools = folder / "tools"
     tools.mkdir(exist_ok=True)
     for name, binary in (("ffmpeg", ffmpeg), ("ffprobe", ffprobe)):
-        (tools / name).symlink_to(Path(binary).resolve())
+        source = Path(binary).resolve()
+        if os.name == "nt":
+            target = tools / (name + ".exe")
+            try:
+                os.link(source, target)
+            except OSError:
+                shutil.copy2(source, target)
+        else:
+            (tools / name).symlink_to(source)
 
     def match(info, *, incomplete=False):
         if info.get("is_live") or info.get("live_status") in ("is_live", "is_upcoming"):
