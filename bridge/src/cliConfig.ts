@@ -2,6 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 
+export const DEFAULT_OPENROUTER_MODEL = "deepseek/deepseek-v4.1-flash-1214";
+
 export function allowedChats(raw = ""): Set<string> {
   const result = new Set<string>();
   for (const item of raw.split(/[\s,;]+/).filter(Boolean)) {
@@ -37,7 +39,7 @@ export function cliConfig(env: NodeJS.ProcessEnv = process.env) {
     ffmpeg: executable(env.ZAPIA_FFMPEG_PATH || "ffmpeg", env),
     ffprobe: executable(env.ZAPIA_FFPROBE_PATH || "ffprobe", env),
     apiKey: env.OPENROUTER_API_KEY?.trim(),
-    model: env.OPENROUTER_MODEL?.trim(),
+    model: env.OPENROUTER_MODEL?.trim() || DEFAULT_OPENROUTER_MODEL,
     showChatIds: env.ZAPIA_SHOW_CHAT_IDS === "1",
   };
 }

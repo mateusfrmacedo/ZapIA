@@ -73,3 +73,18 @@ test("limits messages by count and character budget", async () => {
     turns: Array.from({ length: 30 }, (_, i) => ({ role: "user", text: "x".repeat(5_000), timestamp: i })),
   }), /sem texto/);
 });
+
+
+test("DeepSeek Flash gets a small reasoning budget and only final text is returned", async () => {
+  const engine = new OpenRouterReplyEngine({
+    apiKey: "fake-key", model: "deepseek/deepseek-v4.1-flash-1214",
+    fetchImpl: async (_input, options) => {
+      const body = JSON.parse(String(options?.body));
+      assert.equal(body.model, "deepseek/deepseek-v4.1-flash-1214");
+      assert.deepEqual(body.reasoning, { effort: "low", exclude: true });
+      assert.equal(body.max_tokens, 1000);
+      return Response.json({ choices: [{ message: { content: "resposta", reasoning: "não enviar" } }] });
+    },
+  });
+  assert.equal(await engine.generate(request), "resposta");
+});

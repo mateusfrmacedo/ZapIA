@@ -45,18 +45,17 @@ async function main(args: string[]): Promise<number> {
   ] as const;
   if (command === "doctor" || checks.some(([,ok]) => !ok)) {
     for (const [name,ok] of checks) console.log(`${ok ? "OK" : "FALHOU"} ${name}`);
-    console.log(`OpenRouter: ${config.apiKey && config.model ? "configurado (chave não testada)" : "desativado"}`);
+    console.log(`OpenRouter: ${config.apiKey ? `${config.model} (chave não testada)` : "desativado"}`);
     console.log(`Chats privados autorizados: ${config.allowed.size}`);
     if (checks.some(([,ok]) => !ok)) return 1;
     if (command === "doctor") return 0;
   }
-  if (Boolean(config.apiKey) !== Boolean(config.model)) throw new Error("Defina OPENROUTER_API_KEY e OPENROUTER_MODEL juntos, ou deixe ambos vazios.");
   if (process.platform !== "win32") process.umask(0o077);
   const authDir = path.join(config.directory, "baileys-auth");
   fs.mkdirSync(authDir, { recursive: true, mode: 0o700 });
   const wa = new WhatsAppSession(authDir);
   const store = new MessageStore(path.join(config.directory, "messages.sqlite"), 40);
-  const ai = config.apiKey && config.model ? new OpenRouterReplyEngine({ apiKey: config.apiKey, model: config.model }) : null;
+  const ai = config.apiKey ? new OpenRouterReplyEngine({ apiKey: config.apiKey, model: config.model }) : null;
   const stickers = new StickerService(undefined, () => ({
     ffmpeg: config.ffmpeg!, ffprobe: config.ffprobe!, maxBytes: MAX_MEDIA_BYTES, audioMode: "native",
   }));
@@ -130,7 +129,7 @@ async function main(args: string[]): Promise<number> {
     }
     if (config.allowed.has(msg.chatId)) pipeline.handleInbound(msg, { isGroup: false, downloadSticker: media });
   });
-  console.log(`ZapIA Terminal | IA: ${ai ? "OpenRouter" : "desativada"} | chats autorizados: ${config.allowed.size}`);
+  console.log(`ZapIA Terminal | IA: ${ai ? config.model + " via OpenRouter" : "desativada"} | chats autorizados: ${config.allowed.size}`);
   try { await wa.start(); await lifetime; }
   finally {
     await shutdown();

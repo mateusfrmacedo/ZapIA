@@ -18,6 +18,7 @@ test("resolves executable paths without shell expansion", () => {
 test("OpenRouter remains disabled and account data stays separate by default", () => {
   const config = cliConfig({});
   assert.equal(config.apiKey, undefined);
-  assert.equal(config.model, undefined);
+  assert.equal(config.model, "deepseek/deepseek-v4.1-flash-1214");
+  assert.equal(cliConfig({ OPENROUTER_MODEL: "example/override" }).model, "example/override");
   assert.match(config.directory, /\.zapia[/\\]terminal$/);
 });

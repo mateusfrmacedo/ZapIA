@@ -70,7 +70,11 @@ export class OpenRouterReplyEngine implements ReplyEngine {
           model: this.#model,
           messages: messagesFor(req),
           stream: false,
-          max_tokens: 300,
+          // DeepSeek Flash can spend the entire output budget thinking;
+          // use low effort for short chat replies and reserve room for visible text.
+          ...(this.#model.startsWith("deepseek/deepseek-v4")
+            ? { max_tokens: 1000, reasoning: { effort: "low", exclude: true } }
+            : { max_tokens: 300 }),
           provider: { data_collection: "deny" },
         }),
       });

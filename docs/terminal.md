@@ -1,6 +1,6 @@
 # ZapIA Terminal
 
-Versão sem interface gráfica para **Windows, macOS e Linux**. Reutiliza o WhatsApp/Baileys, as figurinhas e o serviço de vídeo do ZapIA. OpenRouter é opcional para respostas de texto. O app original de macOS, os instaladores e a sessão dele não são usados nem substituídos.
+Versão sem interface gráfica para **Windows, macOS e Linux**. Reutiliza o WhatsApp/Baileys, as figurinhas e o serviço de vídeo do ZapIA. A IA opcional de texto usa DeepSeek pelo OpenRouter, sem Qwen ou MLX. O app original de macOS, os instaladores e a sessão dele não são usados nem substituídos.
 
 ## Instalar
 
@@ -52,7 +52,7 @@ node --env-file=.env bridge/dist/cli.js start
 
 ## IA opcional
 
-Preencha **OPENROUTER_API_KEY** e **OPENROUTER_MODEL** no `.env` local (ou no gerenciador de segredos da VPS). Não cole a chave no WhatsApp nem no GitHub. Com os dois campos vazios só as funções de mídia e ajuda ficam ativas. O `doctor` não envia requisições nem valida a chave.
+Preencha **OPENROUTER_API_KEY** no `.env` local (ou no gerenciador de segredos da VPS). O modelo padrão é **[deepseek/deepseek-v4.1-flash-1214](https://openrouter.ai/deepseek/deepseek-v4.1-flash-1214)**. Só altere **OPENROUTER_MODEL** se quiser escolher outro modelo. Não cole a chave no WhatsApp nem no GitHub. A API pode cobrar por uso; sem chave só as funções de mídia e ajuda ficam ativas. O `doctor` não envia requisições nem valida a chave.
 
 Ao habilitar IA, as mensagens de texto e parte do contexto recente dos chats autorizados seguem para o OpenRouter e seu provedor de modelo. A integração pede provedores sem coleta de dados; nem todo modelo é elegível. Informe as pessoas envolvidas. A mídia é processada localmente pelo FFmpeg/yt-dlp. Não há Auto-resposta em grupo, envio em massa, chatbot proativo, menus do app, remoção de fundo ou modelos MLX nesta versão.
 
