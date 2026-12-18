@@ -48,3 +48,10 @@ jobs:
         env:
           ZAPIA_VIDEO_PYTHON: ${{ env.pythonLocation }}/${{ runner.os == 'Windows' && 'python.exe' || 'bin/python' }}
       - run: python -c "import os,shutil,unittest; os.environ.update(DOWNLOAD_TEST_FFMPEG=shutil.which('ffmpeg'), DOWNLOAD_TEST_FFPROBE=shutil.which('ffprobe'), DOWNLOAD_TEST_NODE=shutil.which('node')); r=unittest.TextTestRunner().run(unittest.defaultTestLoader.discover('video-service')); raise SystemExit(not r.wasSuccessful())"
+      - name: Verify macOS launcher without starting WhatsApp
+        if: runner.os == 'macOS'
+        run: |
+          bash -n "./Abrir ZapIA.command"
+          "./Abrir ZapIA.command" --doctor
+        env:
+          ZAPIA_VIDEO_PYTHON: ${{ env.pythonLocation }}/bin/python

@@ -89,3 +89,6 @@ video-service/*.pyc
 # Background-removal helper
 rembg-service/**/__pycache__/
 rembg-service/*.pyc
+
+# Local Python environment for ZapIA Terminal
+/.venv/

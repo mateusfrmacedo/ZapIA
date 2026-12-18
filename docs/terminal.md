@@ -2,6 +2,12 @@
 
 Versão sem interface gráfica para **Windows, macOS e Linux**. Reutiliza o WhatsApp/Baileys, as figurinhas e o serviço de vídeo do ZapIA. A IA opcional de texto usa DeepSeek pelo OpenRouter, sem Qwen ou MLX. O app original de macOS, os instaladores e a sessão dele não são usados nem substituídos.
 
+## Atalho de dois cliques no Mac
+
+Depois de clonar a branch `terminal`, abra **Abrir ZapIA.command** pelo Finder. O Terminal abre, prepara as dependências locais se necessário e inicia o bot. O atalho precisa ficar na raiz da pasta clonada. Antes de abrir, tenha Node.js 24 LTS, Python 3.12, Git e FFmpeg/FFprobe instalados. O atalho não instala ferramentas globais nem pede senha de administrador.
+
+Na primeira execução, o atalho cria um arquivo local `.env` se ainda não existir. Para usar IA, preencha `OPENROUTER_API_KEY` nesse arquivo e abra o atalho de novo: **DeepSeek já é o padrão**. Você pode criar um alias no Finder para acessar o atalho de outra pasta sem mover o arquivo original. Fechar o Terminal encerra o bot; no próximo uso ele reaproveita a sessão salva.
+
 ## Instalar
 
 Pré-requisitos: Git, Node.js 22.13+ (recomendo 24 LTS), Python 3.10+ (recomendo 3.12) e FFmpeg com encoder `libwebp` + FFprobe no PATH. Não execute como administrador/root.
